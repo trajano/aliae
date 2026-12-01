@@ -8,6 +8,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7.0.1
       - name: Ensure schema files are identical
         run: diff -u src/config/schema.json website/static/schema.json

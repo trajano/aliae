@@ -15,7 +15,7 @@ import (
 	"github.com/jandedobbeleer/aliae/src/filesystem"
 	"github.com/jandedobbeleer/aliae/src/shell"
 	aliaeState "github.com/jandedobbeleer/aliae/src/state"
-	yamlv3 "gopkg.in/yaml.v3"
+	yamlv3 "go.yaml.in/yaml/v3"
 )
 
 type httpClient interface {
