@@ -185,10 +185,8 @@ export PATH="/usr/bin:$PATH"`,
 }
 
 func TestWSLConvertsPathAndCDPathEntries(t *testing.T) {
-	originalPath := os.Getenv("PATH")
 	dir := writeFakeWslpath(t, "/mnt/c/Users/jan/.tools/bin", 0)
-	assert.NoError(t, os.Setenv("PATH", dir+string(os.PathListSeparator)+originalPath))
-	t.Cleanup(func() { _ = os.Setenv("PATH", originalPath) })
+	testPath := dir + string(os.PathListSeparator) + os.Getenv("PATH")
 
 	cases := []struct {
 		shell          string
@@ -213,19 +211,24 @@ func TestWSLConvertsPathAndCDPathEntries(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		useRuntime(t, &context.Runtime{
-			Shell:  tc.shell,
-			OS:     context.LINUX,
-			WSL:    true,
-			Path:   &context.Path{},
-			CDPath: &context.Path{},
+		t.Run(tc.shell, func(t *testing.T) {
+			// Rendering mutates the process environment with the simulated WSL delimiter.
+			t.Setenv("PATH", testPath)
+			t.Setenv("CDPATH", "")
+			useRuntime(t, &context.Runtime{
+				Shell:  tc.shell,
+				OS:     context.LINUX,
+				WSL:    true,
+				Path:   &context.Path{},
+				CDPath: &context.Path{},
+			})
+
+			path := &Path{Value: `C:\Users\jan\.tools\bin`}
+			assert.Equal(t, tc.expectedPath, path.string())
+
+			cdpath := &CDPath{Value: `C:\Users\jan\.tools\bin`}
+			assert.Equal(t, tc.expectedCDPath, cdpath.string())
 		})
-
-		path := &Path{Value: `C:\Users\jan\.tools\bin`}
-		assert.Equal(t, tc.expectedPath, path.string(), tc.shell)
-
-		cdpath := &CDPath{Value: `C:\Users\jan\.tools\bin`}
-		assert.Equal(t, tc.expectedCDPath, cdpath.string(), tc.shell)
 	}
 }
 
