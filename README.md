@@ -27,65 +27,34 @@ This repo was made with love using GitKraken.
 
 ## Fork summary vs upstream main
 
-This fork contains additional changes on top of
-[`JanDeDobbeleer/aliae` `main`](https://github.com/JanDeDobbeleer/aliae/tree/main),
-focused on Git Bash support and fork-specific distribution.
+This fork includes upstream `main` through
+[`eb894e2`](https://github.com/JanDeDobbeleer/aliae/commit/eb894e26f732d084dcb87a9016b08be579912a47).
 
-- Shell behavior and detection:
-  - Added Scoop support and shim-aware shell detection behavior.
-  - Added `init --tty-only` support and follow-up fixes for piped/non-TTY detection.
-  - Added `alias.type` values `python`/`perl` to run inline interpreter source from `PATH`.
-  - Added `script.type` values `python`/`perl` to run inline interpreter source from `PATH`.
-  - Added `script.state` (`file`, optional `runEvery`, optional `format`) for run-once or interval-controlled scripts.
-- Added `aliae get variables` diagnostics to print TTY checks and resolved template variables.
-  - Added `aliae state` commands (`list` default, `clear`) to inspect and clear referenced script state files.
-  - Improved shell detection for Git Bash and Scoop shim process trees.
-- Added shell resolution trace output through `aliae get variables`.
-  - Fixed Git Bash PATH delimiter handling on Windows.
-  - Added function description support for Fish (`function --description`) and Nushell
-    (doc comment) when `description` is set.
-- Template features:
-  - Added `fileExists` and `dirExists` template helpers.
-  - Added `hasCommand` result caching and `hasCommandNoCache` for uncached checks.
-  - Added `setArg` helper for shell-agnostic positional argument assignment.
-  - Added `progress` template helper for OSC progress output and reset.
-  - Added automatic WSL `wslpath` conversion for `path` and `cdpath` entries, plus a
-    `wslPath` template helper for other template values.
-  - Refined configuration-location variables: `.ConfigPath` resolves the config file and
-    `.ConfigDir` resolves its directory.
-  - Added `.Env` template map for environment variable access like `{{ .Env.DOTFILES }}`.
-  - Added top-level `var` entries with precomputed values and `.Var` template map access.
-  - Added `.ShellLike` template variable for bash/zsh/fish/tcsh/pwsh/powershell checks.
-  - Added `.WSL` template variable to indicate Windows Subsystem for Linux runtime.
-- PATH features:
-  - Added `ifExists` option to include only existing path entries.
-  - Added `cdpath` support with shell-specific rendering and duplicate suppression.
-- Configuration features:
-  - Added top-level `stat_timeout` to control filesystem stat/existence timeout.
-  - Added top-level `cygpath` mode (`internal` default, `external` optional) to choose conversion backend.
-  - Added top-level `cache` (enabled by default) to reuse merged+validated config when source files are unchanged.
-  - Added rendered `init` output caching (for non-stateful scripts) keyed by shell/runtime and tracked env inputs.
-  - Added top-level `extends` with short/long syntax, cycle detection, and a depth limit.
-  - Added conditional `extends[].if` support to skip individual entries when false.
-  - Added top-level `progress` with weighted automatic OSC progress across `alias`, `env`,
-    `path`, and `script` (`progress.internal` is read from the root config only and ignored
-    in included/extended files).
-  - Added `env.isPath` to normalize rendered path-valued env vars to OS-native separators.
-  - Added `env.ifExists` (path-only) to export env vars only when the rendered directory exists.
-  - Added multiline `env` path fallback: picks the first existing entry when `isPath` is true.
-  - Added `aliae get config` to print the fully resolved YAML configuration.
-  - Added `aliae validate` to validate raw config YAML against the schema.
-  - Added strict unknown-property checks in `aliae validate` while keeping runtime parsing permissive.
-- Fork packaging and automation:
-  - Pointed installer/docs flows to fork-owned release assets where appropriate.
-  - Moved Scoop bucket population to
-    [`trajano/scoop-bucket`](https://github.com/trajano/scoop-bucket).
-  - Moved Homebrew tap population to
-    [`trajano/homebrew-tap`](https://github.com/trajano/homebrew-tap).
-  - Updated CI/release workflows for fork ownership and publishing boundaries.
-- Documentation and contributor process:
-  - Added fork-specific guidance, scoped pre-commit checks, and contribution rules.
-  - Added GitHub Pages docs deployment workflow for this fork.
+- **Git Bash and Scoop.** The fork detects Git Bash through Scoop shims, normalizes Windows
+  paths for Git Bash, and supports internal and external `cygpath` backends. It automatically
+  converts Windows PATH and CDPATH entries in WSL.
+- **Init and path defaults.** In the fork, `--tty-only` defaults to true and checks stdin.
+  Upstream defaults it to false and checks stdout when enabled. The fork checks whether PATH
+  and CDPATH entries exist when `ifExists: true` is set. Upstream checks by default.
+- **Configuration and diagnostics.** The fork recommends `extends` for composing shared
+  configuration files and supports conditional entries. It provides `aliae validate`,
+  `aliae get config`, `aliae get variables` with a shell detection trace, and
+  `aliae get benchmark`. It also supports path-valued environment variables with directory fallback.
+  For legacy include conditions, the fork puts a trailing `if="..."` after the path.
+  Upstream puts `if=...` inside the quoted argument.
+- **Startup and scripts.** The fork caches resolved configuration and rendered init output.
+  It supports a filesystem stat timeout, weighted OSC progress with a root-only internal phase,
+  inline Python and Perl for aliases and scripts, and stateful scripts that run once or on an
+  interval. Use `aliae state` to inspect or clear script state. Fish and Nushell functions can
+  carry descriptions.
+- **Templates.** The fork exposes `.Env`, `.Var`, `.ShellLike`, and `.WSL`, along with
+  `fileExists`, `dirExists`, `hasCommandNoCache`, `setArg`, and `progress`.
+  In the fork, `.ConfigPath` resolves to the config file and `.ConfigDir` to its directory.
+  Upstream uses `.ConfigPath` for the directory.
+- **Distribution.** The fork publishes its own release assets and GitHub Pages docs. It uses
+  [its own Scoop bucket](https://github.com/trajano/scoop-bucket) for Windows and
+  [its own Homebrew tap](https://github.com/trajano/homebrew-tap).
+  Upstream uses MSIX packages for WinGet.
 
 ## Join the community
 
