@@ -30,14 +30,19 @@ func TestReadDir(t *testing.T) {
 	t.Run("ValidDir", func(t *testing.T) {
 		testDirPath := filepath.Join("test", "files")
 		absPath, _ := filepath.Abs(testDirPath)
-		content, err := readDir(absPath)
+		var inputs []string
+		content, err := readIncludeDir(absPath, "", &inputs)
 		assert.NoError(t, err)
 		assert.Equal(t, []byte("it exists\nit exists2"), content)
 	})
 
 	t.Run("NonExistentDir", func(t *testing.T) {
-		_, err := readDir("path/to/nonexistent/dir")
-		assert.Error(t, err)
+		var inputs []string
+		dir := filepath.Join(t.TempDir(), "not-created")
+		content, err := readIncludeDir(dir, "", &inputs)
+		assert.NoError(t, err)
+		assert.Empty(t, content)
+		assert.Equal(t, []string{dir}, inputs)
 	})
 }
 

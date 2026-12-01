@@ -15,7 +15,7 @@ import (
 	aliaeState "github.com/jandedobbeleer/aliae/src/state"
 )
 
-const Version = 2
+const Version = 3
 
 type Entry[T any] struct {
 	Value        T
@@ -30,6 +30,7 @@ type SourceFile struct {
 	Path         string
 	Size         int64
 	ModTimeNanos int64
+	Missing      bool
 }
 
 func Load[T any](cachePath, schemaHash string, computeVars bool) (*T, bool, error) {
@@ -112,6 +113,10 @@ func fingerprintSourceFiles(inputs []string) ([]SourceFile, error) {
 	files := make([]SourceFile, 0, len(normalized))
 	for _, path := range normalized {
 		stat, err := os.Stat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			files = append(files, SourceFile{Path: path, Missing: true})
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -132,7 +137,10 @@ func isSourceFingerprintValid(files []SourceFile) bool {
 
 	for _, file := range files {
 		stat, err := os.Stat(file.Path)
-		if err != nil {
+		if file.Missing && errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if file.Missing || err != nil {
 			return false
 		}
 		if stat.Size() != file.Size {

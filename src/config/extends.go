@@ -98,7 +98,8 @@ func loadLocalConfigRecursive(configPath string, stack []string, depth int) (*Al
 		return nil, nil, err
 	}
 
-	includedData, err := includeUnmarshaler(data)
+	inputs := []string{absPath}
+	includedData, err := expandIncludes(data, &inputs)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -118,7 +119,6 @@ func loadLocalConfigRecursive(configPath string, stack []string, depth int) (*Al
 	}
 
 	merged := &Aliae{}
-	inputs := []string{absPath}
 	nextStack := make([]string, len(stack)+1)
 	copy(nextStack, stack)
 	nextStack[len(stack)] = absPath
