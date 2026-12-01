@@ -6,6 +6,10 @@ sidebar_label: ➕ Include files
 
 ## Legacy include tags
 
+This fork recommends [`extends`](#extends) for composing configurations from
+shared files or directories. Use these tags when you need to include entries
+within a specific section.
+
 ```yaml title=".aliae.yaml"
 alias: !include "{{ .Home }}/.aliae/aliases.yaml"
 env: !include_dir "{{ .Home }}/.aliae/envs"

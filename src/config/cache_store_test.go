@@ -53,6 +53,7 @@ func TestInitIncludesWrappedSectionsAndRefreshesWhenDirectoryChanges(t *testing.
 	require.NoError(t, os.WriteFile(configFile, []byte(`cache: true
 alias: !include_dir ./optional
 env: !include ./shared.yaml
+script: !include ./shared.yaml
 `), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "shared.yaml"), []byte(`alias:
   - name: wrong_section
@@ -60,10 +61,13 @@ env: !include ./shared.yaml
 env:
   - name: ALIAE_TEST_SECTION
     value: shared
+script:
+  - value: echo aliae-shared-script
 `), 0o600))
 
 	first := initpkg.Init(configFile, shell.BASH, true)
 	assert.Contains(t, first, `export ALIAE_TEST_SECTION="shared"`)
+	assert.Contains(t, first, "echo aliae-shared-script")
 	assert.NotContains(t, first, "wrong_section")
 	assert.NotContains(t, first, "optional")
 
