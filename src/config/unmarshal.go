@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml/ast"
+	"github.com/goccy/go-yaml/parser"
 	"github.com/jandedobbeleer/aliae/src/shell"
 )
 
@@ -30,12 +32,6 @@ type Aliae struct {
 	progressWeightsPrepared   bool    `yaml:"-"`
 	progressTotalWeightCached float64 `yaml:"-"`
 	progressVarWeightCached   float64 `yaml:"-"`
-}
-
-type FuncMap []StringFunc
-type StringFunc struct {
-	F    func(string) ([]byte, error)
-	Name []byte
 }
 
 func aliaeUnmarshaler(a *Aliae, b []byte) error {
@@ -62,35 +58,29 @@ func aliaeUnmarshaler(a *Aliae, b []byte) error {
 
 // includeUnmarshaler handles unmarshaling of !include and !include_dir tags
 func includeUnmarshaler(b []byte) ([]byte, error) {
+	var inputs []string
+	return expandIncludes(b, &inputs)
+}
+
+func expandIncludes(b []byte, inputs *[]string) ([]byte, error) {
 	newline := []byte("\n")
 
 	s := bytes.Split(b, newline)
 
-	includeFuncMap := FuncMap{
-		{
-			Name: []byte("!include_dir"),
-			F:    readDir,
-		},
-		{
-			Name: []byte("!include"),
-			F:    os.ReadFile,
-		},
-	}
-
 	for i, line := range s {
-		for _, f := range includeFuncMap {
-			if !bytes.Contains(line, f.Name) {
+		for _, tag := range []string{"!include_dir", "!include"} {
+			if !bytes.Contains(line, []byte(tag)) {
 				continue
 			}
 
 			parts := bytes.Fields(line)
 			if len(parts) < 3 {
-				return nil, fmt.Errorf("invalid %s directive: \n%s", f.Name, line)
+				return nil, fmt.Errorf("invalid %s directive: \n%s", tag, line)
 			}
 
 			pathParts, condition, hasCondition := splitIncludeCondition(parts)
 			if len(pathParts) < 3 {
-				return nil, fmt.Errorf("invalid %s directive: \n%s", f.Name, line)
+				return nil, fmt.Errorf("invalid %s directive: \n%s", tag, line)
 			}
 
 			if hasCondition && shell.If(condition).Ignore() {
@@ -104,9 +94,23 @@ func includeUnmarshaler(b []byte) ([]byte, error) {
 				return nil, err
 			}
 
-			data, err := f.F(path)
+			section := strings.TrimSuffix(string(pathParts[0]), ":")
+			if !includeSection(section) {
+				section = ""
+			}
+			var data []byte
+			if tag == "!include_dir" {
+				data, err = readIncludeDir(path, section, inputs)
+			} else if data, err = os.ReadFile(path); err == nil {
+				*inputs = append(*inputs, path)
+				data, err = extractIncludeSection(data, section)
+			}
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("include %s: %w", path, err)
+			}
+			if len(data) == 0 {
+				s[i] = skippedIncludeLine(pathParts[0])
+				break
 			}
 
 			splitted := bytes.Split(data, newline)
@@ -139,7 +143,7 @@ func includeUnmarshaler(b []byte) ([]byte, error) {
 		return data, nil
 	}
 
-	return includeUnmarshaler(data)
+	return expandIncludes(data, inputs)
 }
 
 // splitIncludeCondition separates a trailing if="..." condition from an include directive.
@@ -195,33 +199,99 @@ func indent(data []byte) []byte {
 	return newData
 }
 
-func readDir(dir string) ([]byte, error) {
+func readIncludeDir(dir, section string, inputs *[]string) ([]byte, error) {
+	*inputs = append(*inputs, dir)
 	files, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return []byte{}, err
+		return nil, err
 	}
 
-	var configData []byte
+	var chunks [][]byte
 
-	for i, file := range files {
-		if !isYAMLExtension(file.Name()) {
+	for _, file := range files {
+		if file.IsDir() || !isYAMLExtension(file.Name()) {
 			continue
 		}
 
-		filePath := filepath.Join(dir, file.Name())
-		data, err := os.ReadFile(filePath)
+		path := filepath.Join(dir, file.Name())
+		data, err := os.ReadFile(path)
 		if err != nil {
 			continue
 		}
-
-		configData = append(configData, data...)
-
-		if i != len(files)-1 {
-			configData = append(configData, []byte("\n")...)
+		*inputs = append(*inputs, path)
+		data, err = extractIncludeSection(data, section)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		if len(data) != 0 {
+			chunks = append(chunks, data)
 		}
 	}
 
-	return configData, nil
+	return bytes.Join(chunks, []byte("\n")), nil
+}
+
+func extractIncludeSection(data []byte, section string) ([]byte, error) {
+	if section == "" {
+		return data, nil
+	}
+
+	// Inspect the YAML structure without decoding templates or nested include tags.
+	file, err := parser.ParseBytes(data, 0)
+	if err != nil || len(file.Docs) == 0 {
+		return data, nil
+	}
+	mapping, ok := file.Docs[0].Body.(*ast.MappingNode)
+	if !ok {
+		return data, nil
+	}
+
+	wrapped := false
+	var value ast.Node
+	for _, entry := range mapping.Values {
+		key := strings.Trim(entry.Key.String(), `"'`)
+		wrapped = wrapped || includeSection(key)
+		if key == section {
+			value = entry.Value
+		}
+	}
+	switch {
+	case !wrapped:
+		return data, nil
+	case len(file.Docs) > 1:
+		return nil, errors.New("multiple YAML documents in a section file")
+	case value == nil || value.Type() == ast.NullType:
+		return nil, nil
+	}
+
+	sequence, ok := value.(*ast.SequenceNode)
+	if !ok {
+		return []byte(value.String()), nil
+	}
+	if len(sequence.Values) == 0 {
+		return nil, nil
+	}
+
+	// Match the indentation of bare list fragments before joining directory files.
+	sequence.IsFlowStyle = false
+	prefix := strings.Repeat(" ", sequence.GetToken().Position.Column-1)
+	lines := strings.Split(sequence.String(), "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimPrefix(line, prefix)
+	}
+	return []byte(strings.Join(lines, "\n")), nil
+}
+
+func includeSection(key string) bool {
+	switch key {
+	case "alias", "env", "path", "cdpath", "script", "link":
+		return true
+	default:
+		return false
+	}
 }
 
 func validatePath(path string) (string, error) {

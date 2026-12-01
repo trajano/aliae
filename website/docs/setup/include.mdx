@@ -6,8 +6,12 @@ sidebar_label: ➕ Include files
 
 ## Legacy include tags
 
+This fork recommends [`extends`](#extends) for composing configurations from
+shared files or directories. Use these tags when you need to include entries
+within a specific section.
+
 ```yaml title=".aliae.yaml"
-aliae: !include "{{ .Home }}/.aliae/aliases.yaml"
+alias: !include "{{ .Home }}/.aliae/aliases.yaml"
 env: !include_dir "{{ .Home }}/.aliae/envs"
 ```
 
@@ -22,13 +26,39 @@ The `!include` and `!include_dir` yaml tags allow you to include a single file o
 This allows for clean organization of aliae, envs, and all other things handled by Aliae.
 File/Directory paths support [templating][templates].
 
+A missing `!include_dir` directory contributes no entries. A missing file supplied to `!include` is an error.
+
+## Section files
+
+At a section key, `!include` can read the matching section from a YAML file that also
+defines other sections. This works for `alias`, `env`, `path`, `cdpath`, `script`, and
+`link`. For example, the same file can supply both aliases and environment variables.
+
+```yaml title=".aliae.yaml"
+alias: !include ./python.yaml
+env: !include ./python.yaml
+```
+
+```yaml title="python.yaml"
+alias:
+  - name: venv
+    value: python -m venv .venv
+env:
+  - name: PYTHONDONTWRITEBYTECODE
+    value: "1"
+```
+
+`!include_dir` applies the same rule to each YAML file in the directory. A wrapped
+file contributes only its matching section, if present. Bare lists still work
+at section keys and in inline includes.
+
 ## Inline Include
 
 If you want to have a more fine grained control over the included file, you can use the `!include` tag inline in combination
 with other defined aliases.
 
 ```yaml title=".aliae.yaml"
-aliae:
+alias:
   - !include "{{ .Home }}/.aliae/kubernetes.yaml"
   - name: g
     value: git

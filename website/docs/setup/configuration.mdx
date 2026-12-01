@@ -147,16 +147,19 @@ link:
     target: $DOTFILES/config/zsh/zshrc
 ```
 
-You can find out more about the configuration options below.
+## Execution order
 
-- [Alias][alias]
-- [Function][alias]
-- [Precomputed variable (`var`)][templates]
-- [Environment variable][env]
-- [PATH entry][path]
-- [CDPATH entry][cdpath]
-- [Script][script]
-- [Symbolic link][link]
+aliae computes [variables (`var`)][templates] before rendering.
+It renders sections in this order, regardless of their order in the YAML file.
+
+1. [Environment variables][env]
+2. [PATH entries][path]
+3. [CDPATH entries][cdpath]
+4. [Aliases and functions][alias]
+5. [Symbolic links][link]
+6. [Scripts][script]
+
+Entries within each section render in configuration order.
 
 [alias]: setup/alias.mdx
 [templates]: setup/templates.mdx

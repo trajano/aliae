@@ -45,6 +45,77 @@ alias:
 	assert.True(t, second.Cache)
 }
 
+func TestInitIncludesWrappedSectionsAndRefreshesWhenDirectoryChanges(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	root := t.TempDir()
+	configFile := filepath.Join(root, "aliae.yaml")
+	require.NoError(t, os.WriteFile(configFile, []byte(`cache: true
+alias: !include_dir ./optional
+env: !include ./shared.yaml
+script: !include ./shared.yaml
+`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared.yaml"), []byte(`alias:
+  - name: wrong_section
+    value: wrong
+env:
+  - name: ALIAE_TEST_SECTION
+    value: shared
+script:
+  - value: echo aliae-shared-script
+`), 0o600))
+
+	first := initpkg.Init(configFile, shell.BASH, true)
+	assert.Contains(t, first, `export ALIAE_TEST_SECTION="shared"`)
+	assert.Contains(t, first, "echo aliae-shared-script")
+	assert.NotContains(t, first, "wrong_section")
+	assert.NotContains(t, first, "optional")
+
+	again := initpkg.Init(configFile, shell.BASH, true)
+	assert.Equal(t, first, again)
+	assert.True(t, cfg.LastLoadUsedCache())
+
+	dir := filepath.Join(root, "optional")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	file := filepath.Join(dir, "alias.yaml")
+	require.NoError(t, os.WriteFile(file, []byte(`alias:
+  - name: optional
+    value: loaded
+env:
+  - name: ALIAE_TEST_SECTION
+    value: wrong
+`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "bare.yaml"), []byte(`- name: bare
+  value: loaded
+`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "flow.yaml"), []byte(`alias: [{name: flow, value: loaded}]
+`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "env-only.yaml"), []byte(`env:
+  - name: ALIAE_TEST_UNUSED
+    value: unused
+`), 0o600))
+
+	created := initpkg.Init(configFile, shell.BASH, true)
+	assert.Contains(t, created, `alias optional="loaded"`)
+	assert.Contains(t, created, `alias bare="loaded"`)
+	assert.Contains(t, created, `alias flow="loaded"`)
+	assert.Contains(t, created, `export ALIAE_TEST_SECTION="shared"`)
+	assert.NotContains(t, created, "wrong")
+	assert.NotContains(t, created, "ALIAE_TEST_UNUSED")
+
+	require.NoError(t, os.WriteFile(file, []byte(`alias:
+  - name: optional
+    value: updated
+`), 0o600))
+	edited := initpkg.Init(configFile, shell.BASH, true)
+	assert.Contains(t, edited, `alias optional="updated"`)
+
+	require.NoError(t, os.Remove(file))
+	removed := initpkg.Init(configFile, shell.BASH, true)
+	assert.NotContains(t, removed, "optional")
+	assert.Contains(t, removed, `alias bare="loaded"`)
+}
+
 func TestLoadConfigCacheReevaluatesConditionalExtends(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
