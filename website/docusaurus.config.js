@@ -84,10 +84,7 @@ module.exports = {
     repositorySlug,
   },
   onBrokenLinks: 'ignore',
-  plugins: [
-    path.resolve(__dirname, 'plugins', 'appinsights'),
-    'docusaurus-node-polyfills'
-  ],
+  plugins: [path.resolve(__dirname, 'plugins', 'appinsights')],
   themes: ['@docusaurus/theme-mermaid'],
   stylesheets: [
     "https://rsms.me/inter/inter.css",
