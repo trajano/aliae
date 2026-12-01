@@ -18,10 +18,10 @@ jobs:
       skipped: ${{ steps.changelog.outputs.skipped }}
     steps:
       - name: Checkout code 👋
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7.0.1
       - name: Create changelog ✍️
         id: changelog
-        uses: TriPSs/conventional-changelog-action@v6
+        uses: TriPSs/conventional-changelog-action@v6.5.0
         with:
           github-token: ${{ secrets.github_token }}
           skip-version-file: "true"
@@ -38,25 +38,25 @@ jobs:
         working-directory: ${{ github.workspace }}/src
     steps:
       - name: Checkout code 👋
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7.0.1
       - name: Install Go 🗳
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7.1.0
         with:
-          go-version: '1.25.7'
+          go-version: '1.27.4'
       - name: Tag HEAD 😸
         run: |
           git config --global user.name "GitHub Actions"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag ${{ needs.changelog.outputs.tag }}
       - name: Run GoReleaser 🚀
-        uses: goreleaser/goreleaser-action@v7
+        uses: goreleaser/goreleaser-action@v7.3.0
         with:
           distribution: goreleaser
           version: latest
           args: build --clean
           workdir: src
       - name: Release 🎓
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3.0.5
         with:
           tag_name: ${{ needs.changelog.outputs.tag }}
           body: ${{ needs.changelog.outputs.body }}
@@ -65,7 +65,7 @@ jobs:
           files: |
             src/dist/aliae-*
       - name: Dispatch Scoop bucket update
-        uses: peter-evans/repository-dispatch@v4
+        uses: peter-evans/repository-dispatch@v4.0.1
         with:
           token: ${{ secrets.REPOSITORY_DISPATCH_TOKEN }}
           repository: trajano/scoop-bucket
@@ -75,7 +75,7 @@ jobs:
             needs.changelog.outputs.tag }}","release_version":"${{
             needs.changelog.outputs.version }}"}
       - name: Dispatch Homebrew tap update
-        uses: peter-evans/repository-dispatch@v4
+        uses: peter-evans/repository-dispatch@v4.0.1
         with:
           token: ${{ secrets.REPOSITORY_DISPATCH_TOKEN }}
           repository: trajano/homebrew-tap

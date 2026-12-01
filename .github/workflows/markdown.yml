@@ -7,9 +7,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout code
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7.0.1
     - name: Lint files
-      uses: articulate/actions-markdownlint@v1
+      uses: articulate/actions-markdownlint@v1.1.0
       with:
           files: .
           config: .markdownlint.yaml
