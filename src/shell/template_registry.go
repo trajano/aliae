@@ -21,6 +21,8 @@ var shellTemplateFuncProviders = []templatefunc.Provider{
 	templatefunc.WslPath(wslPath),
 	templatefunc.FileExists(fileExists),
 	templatefunc.DirExists(dirExists),
+	templatefunc.PathAccessible(pathAccessible),
+	templatefunc.DirAccessible(dirAccessible),
 	templatefunc.IsDir(isDir),
 	templatefunc.SetArg(setArg),
 	templatefunc.Progress(progress),
