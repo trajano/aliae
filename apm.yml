@@ -1,0 +1,14 @@
+name: aliae
+version: 1.0.0
+description: A cross-platform command-line tool for managing aliases.
+
+dependencies:
+  apm:
+    - JanDeDobbeleer/agentic/instructions/golang.instructions.md
+    - JanDeDobbeleer/agentic/skills/conventional-commit
+    - JanDeDobbeleer/agentic/skills/golang
+    - JanDeDobbeleer/agentic/skills/code-changes
+
+targets:
+  - claude
+  - copilot

@@ -101,7 +101,7 @@ func findYAMLNode(root *yamlv3.Node, path string) *yamlv3.Node {
 		return current
 	}
 
-	for _, token := range strings.Split(path, ".") {
+	for token := range strings.SplitSeq(path, ".") {
 		if current == nil {
 			return nil
 		}

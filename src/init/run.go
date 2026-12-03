@@ -220,8 +220,8 @@ func firstLine(value string) string {
 		return ""
 	}
 
-	if idx := strings.Index(trimmed, "\n"); idx >= 0 {
-		return strings.TrimSpace(trimmed[:idx])
+	if line, _, found := strings.Cut(trimmed, "\n"); found {
+		return strings.TrimSpace(line)
 	}
 
 	return trimmed

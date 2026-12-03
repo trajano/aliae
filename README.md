@@ -48,6 +48,11 @@ This fork includes upstream `main` through
   carry descriptions.
 - **Templates.** The fork exposes `.Env`, `.Var`, `.ShellLike`, and `.WSL`, along with
   `fileExists`, `dirExists`, `hasCommandNoCache`, `setArg`, and `progress`.
+  The fork-only `fileExists` and `dirExists` check existence and type, and resolve relative
+  paths from `.Home`. The upstream `pathAccessible` and `dirAccessible` resolve relative
+  paths from the current working directory and also check read or traversal permissions
+  on Unix. On Windows, the upstream helpers use a successful filesystem stat and
+  `dirAccessible` also checks that the path is a directory.
   In the fork, `.ConfigPath` resolves to the config file and `.ConfigDir` to its directory.
   Upstream uses `.ConfigPath` for the directory.
 - **Distribution.** The fork publishes its own release assets and GitHub Pages docs. It uses

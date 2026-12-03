@@ -203,6 +203,16 @@ func dirExists(path string) bool {
 	return info.exists && info.isDir
 }
 
+func pathAccessible(path string) bool {
+	_, err := filesystem.StatWithTimeout(path, filesystem.StatTimeout())
+	return err == nil && canReadPath(path)
+}
+
+func dirAccessible(path string) bool {
+	info, err := filesystem.StatWithTimeout(path, filesystem.StatTimeout())
+	return err == nil && info.IsDir() && canTraverseDir(path)
+}
+
 func pathExists(path string) pathInfo {
 	if cached, ok := pathExistsCache[path]; ok {
 		return cached

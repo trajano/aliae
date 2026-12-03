@@ -52,6 +52,8 @@ Out of the box you get the following functionality:
 | `wslPath`        | `string`  | convert a Windows path to its WSL equivalent                | `{{ wslPath "C:\\Documents\\theme.omp.yml" }}`        |
 | `fileExists`     | `boolean` | check if a file exists relative to `.Home` by default      | `{{ fileExists ".cache/aliae" }}`      |
 | `dirExists`      | `boolean` | check if a directory exists relative to `.Home` by default | `{{ dirExists ".cache" }}`             |
+| `dirAccessible`  | `boolean` | check if a directory exists and is traversable              | `{{ dirAccessible "/opt/homebrew/bin" }}` |
+| `pathAccessible` | `boolean` | check if a path exists and is readable                      | `{{ pathAccessible "/etc/hosts" }}`       |
 | `setArg`         | `string`  | emit shell-specific argument assignment statement | `{{ setArg "TARGET_HOST" 1 }}`          |
 | `progress`       | `string`  | emit shell OSC progress command (`0-100` or `"reset"`)     | `{{ progress 71 }}`                    |
 <!-- markdownlint-enable MD060 -->
@@ -60,6 +62,10 @@ Out of the box you get the following functionality:
 Results are cached per resolved path during the current run.
 If the same path is checked again later (for example from `script`),
 the cached result is reused instead of checking the filesystem again.
+
+`pathAccessible` and `dirAccessible` resolve relative paths from the current working directory.
+On Unix, they check read and traversal permissions respectively. On Windows, a successful
+filesystem stat is sufficient, with a directory type check for `dirAccessible`.
 
 `hasCommand` caches results per command during the current run.
 Use `hasCommandNoCache` when you need a fresh check after mutating `PATH` in the same run.

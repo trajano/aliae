@@ -95,8 +95,8 @@ func WindowsToUnix(path string) (string, bool) {
 		return "", false
 	}
 
-	if strings.HasPrefix(path, `\\`) {
-		return "//" + strings.ReplaceAll(strings.TrimPrefix(path, `\\`), `\`, "/"), true
+	if rest, found := strings.CutPrefix(path, `\\`); found {
+		return "//" + strings.ReplaceAll(rest, `\`, "/"), true
 	}
 
 	if len(path) < 3 || path[1] != ':' {
@@ -121,8 +121,7 @@ func UnixToWindows(path string) (string, bool) {
 		return "", false
 	}
 
-	if strings.HasPrefix(path, "//") {
-		rest := strings.TrimPrefix(path, "//")
+	if rest, found := strings.CutPrefix(path, "//"); found {
 		if rest == "" {
 			return "", false
 		}
