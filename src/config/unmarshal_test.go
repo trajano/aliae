@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestTrimQuotes(t *testing.T) {
@@ -70,7 +71,7 @@ func TestIncludeUnmarshalerCondition(t *testing.T) {
 	assert.NoError(t, os.WriteFile(filepath.Join(aliasDir, "aliases.yaml"), []byte("- name: g\n  value: git"), 0o600))
 
 	t.Run("true condition includes file", func(t *testing.T) {
-		input := fmt.Sprintf(`env: !include %q if="eq 1 1"`, envFile)
+		input := fmt.Sprintf(`env: !include "%s if=eq 1 1"`, filepath.ToSlash(envFile))
 
 		result, err := includeUnmarshaler([]byte(input))
 
@@ -79,7 +80,7 @@ func TestIncludeUnmarshalerCondition(t *testing.T) {
 	})
 
 	t.Run("false condition skips missing file without reading it", func(t *testing.T) {
-		input := `env: !include "does/not/exist.yaml" if="eq 1 2"`
+		input := `env: !include "does/not/exist.yaml if=eq 1 2"`
 
 		result, err := includeUnmarshaler([]byte(input))
 
@@ -88,7 +89,7 @@ func TestIncludeUnmarshalerCondition(t *testing.T) {
 	})
 
 	t.Run("condition supports quoted template arguments", func(t *testing.T) {
-		input := `env: !include "does/not/exist.yaml" if="hasCommand \"definitely-not-installed\""`
+		input := `env: !include 'does/not/exist.yaml if=hasCommand "definitely-not-installed"'`
 
 		result, err := includeUnmarshaler([]byte(input))
 
@@ -97,7 +98,7 @@ func TestIncludeUnmarshalerCondition(t *testing.T) {
 	})
 
 	t.Run("true condition includes directory contents", func(t *testing.T) {
-		input := fmt.Sprintf(`alias: !include_dir %q if="eq 1 1"`, aliasDir)
+		input := fmt.Sprintf(`alias: !include_dir "%s if=eq 1 1"`, filepath.ToSlash(aliasDir))
 
 		result, err := includeUnmarshaler([]byte(input))
 
@@ -106,7 +107,7 @@ func TestIncludeUnmarshalerCondition(t *testing.T) {
 	})
 
 	t.Run("false condition skips missing directory without reading it", func(t *testing.T) {
-		input := `alias: !include_dir "does/not/exist" if="eq 1 2"`
+		input := `alias: !include_dir "does/not/exist if=eq 1 2"`
 
 		result, err := includeUnmarshaler([]byte(input))
 
@@ -115,7 +116,7 @@ func TestIncludeUnmarshalerCondition(t *testing.T) {
 	})
 
 	t.Run("false condition drops an inline list item", func(t *testing.T) {
-		input := "alias:\n  - !include \"does/not/exist.yaml\" if=\"eq 1 2\"\n  - name: g\n    value: git"
+		input := "alias:\n  - !include \"does/not/exist.yaml if=eq 1 2\"\n  - name: g\n    value: git"
 
 		result, err := includeUnmarshaler([]byte(input))
 
@@ -126,13 +127,74 @@ func TestIncludeUnmarshalerCondition(t *testing.T) {
 	t.Run("path with spaces is preserved", func(t *testing.T) {
 		spacedFile := filepath.Join(t.TempDir(), "my file.yaml")
 		assert.NoError(t, os.WriteFile(spacedFile, []byte("- name: spaced\n  value: true"), 0o600))
-		input := fmt.Sprintf(`alias: !include %q if="eq 1 1"`, spacedFile)
+		input := fmt.Sprintf(`alias: !include "%s if=eq 1 1"`, filepath.ToSlash(spacedFile))
 
 		result, err := includeUnmarshaler([]byte(input))
 
 		assert.NoError(t, err)
 		assert.Contains(t, string(result), "name: spaced")
 	})
+}
+
+func TestIncludeUnmarshalerUpstreamCondition(t *testing.T) {
+	t.Run("single-quoted argument loads file when true", func(t *testing.T) {
+		path := filepath.ToSlash(filepath.Join(t.TempDir(), "my env.yaml"))
+		if !assert.NoError(t, os.WriteFile(path, []byte("- name: TEST_ENV\n  value: test"), 0o600)) {
+			return
+		}
+		input := fmt.Sprintf(`env: !include '%s if=eq "a" "a"'`, path)
+
+		result, err := includeUnmarshaler([]byte(input))
+		assert.NoError(t, err)
+		assert.Contains(t, string(result), "TEST_ENV")
+	})
+
+	t.Run("double-quoted argument skips missing file when false", func(t *testing.T) {
+		path := filepath.ToSlash(filepath.Join(t.TempDir(), "missing.yaml"))
+		input := fmt.Sprintf(`env: !include "%s if=eq \"a\" \"b\""`, path)
+
+		result, err := includeUnmarshaler([]byte(input))
+		assert.NoError(t, err)
+		assert.Equal(t, "env: null", string(result))
+	})
+
+	t.Run("quoted argument loads directory when true", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "aliases.yaml")
+		if !assert.NoError(t, os.WriteFile(path, []byte("- name: g\n  value: git"), 0o600)) {
+			return
+		}
+		input := fmt.Sprintf(`alias: !include_dir "%s if=eq 1 1"`, filepath.ToSlash(dir))
+
+		result, err := includeUnmarshaler([]byte(input))
+		assert.NoError(t, err)
+		assert.Contains(t, string(result), "name: g")
+	})
+}
+
+func TestIncludeUnmarshalerConditionMarkerInFilename(t *testing.T) {
+	tests := []struct {
+		filename string
+		quote    byte
+	}{
+		{filename: "my tools if=.yml", quote: '"'},
+		{filename: "my tools if=foo.yml", quote: '\''},
+	}
+
+	for _, test := range tests {
+		t.Run(test.filename, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.ToSlash(filepath.Join(dir, test.filename))
+			require.NoError(t, os.WriteFile(path, []byte("- name: TEST_ENV\n  value: test"), 0o600))
+			input := fmt.Sprintf("env: !include %c%s%c", test.quote, path, test.quote)
+
+			_, err := includeUnmarshaler([]byte(input))
+			require.ErrorIs(t, err, os.ErrNotExist)
+			var pathErr *os.PathError
+			require.ErrorAs(t, err, &pathErr)
+			assert.Equal(t, filepath.Join(dir, "my tools"), filepath.Clean(pathErr.Path))
+		})
+	}
 }
 
 func TestIsYamlExtension(t *testing.T) {

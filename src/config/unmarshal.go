@@ -66,10 +66,14 @@ func expandIncludes(b []byte, inputs *[]string) ([]byte, error) {
 	newline := []byte("\n")
 
 	s := bytes.Split(b, newline)
+	tagNames := [][]byte{
+		[]byte("!include_dir"),
+		[]byte("!include"),
+	}
 
 	for i, line := range s {
-		for _, tag := range []string{"!include_dir", "!include"} {
-			if !bytes.Contains(line, []byte(tag)) {
+		for _, tag := range tagNames {
+			if !bytes.Contains(line, tag) {
 				continue
 			}
 
@@ -78,28 +82,30 @@ func expandIncludes(b []byte, inputs *[]string) ([]byte, error) {
 				return nil, fmt.Errorf("invalid %s directive: \n%s", tag, line)
 			}
 
-			pathParts, condition, hasCondition := splitIncludeCondition(parts)
-			if len(pathParts) < 3 {
+			tagIndex := bytes.Index(line, tag)
+			argument := bytes.TrimSpace(line[tagIndex+len(tag):])
+			content, ok := unquoteArgument(argument)
+			if !ok {
 				return nil, fmt.Errorf("invalid %s directive: \n%s", tag, line)
 			}
 
+			folder, condition, hasCondition := splitIncludeCondition(content)
 			if hasCondition && shell.If(condition).Ignore() {
-				s[i] = skippedIncludeLine(pathParts[0])
+				s[i] = skippedIncludeLine(parts[0])
 				break
 			}
 
-			folder := string(bytes.Join(pathParts[2:], []byte(" ")))
 			path, err := validatePath(folder)
 			if err != nil {
 				return nil, err
 			}
 
-			section := strings.TrimSuffix(string(pathParts[0]), ":")
+			section := strings.TrimSuffix(string(parts[0]), ":")
 			if !includeSection(section) {
 				section = ""
 			}
 			var data []byte
-			if tag == "!include_dir" {
+			if string(tag) == "!include_dir" {
 				data, err = readIncludeDir(path, section, inputs)
 			} else if data, err = os.ReadFile(path); err == nil {
 				*inputs = append(*inputs, path)
@@ -109,7 +115,7 @@ func expandIncludes(b []byte, inputs *[]string) ([]byte, error) {
 				return nil, fmt.Errorf("include %s: %w", path, err)
 			}
 			if len(data) == 0 {
-				s[i] = skippedIncludeLine(pathParts[0])
+				s[i] = skippedIncludeLine(parts[0])
 				break
 			}
 
@@ -120,7 +126,7 @@ func expandIncludes(b []byte, inputs *[]string) ([]byte, error) {
 
 			indented := bytes.Join(splitted, newline)
 
-			result := pathParts[0][0:]
+			result := parts[0][0:]
 
 			switch string(result) {
 			case "-":
@@ -146,23 +152,68 @@ func expandIncludes(b []byte, inputs *[]string) ([]byte, error) {
 	return expandIncludes(data, inputs)
 }
 
-// splitIncludeCondition separates a trailing if="..." condition from an include directive.
-// The path remains whitespace-preserving so quoted paths containing spaces continue to work.
-func splitIncludeCondition(parts [][]byte) (pathParts [][]byte, condition string, ok bool) {
-	ifPrefix := []byte("if=")
+// unquoteArgument strips one matching pair of outer quotes from an include directive's
+// argument, e.g. !include "path.yaml" or !include 'path.yaml if="hasCommand kubectl"'.
+// The condition (if any) must live inside these same outer quotes: the raw YAML document
+// must be syntactically valid before any of this preprocessing ever runs, so nothing may
+// follow the quoted argument on the line. A double-quoted argument supports `\"` to embed a
+// literal double quote; a single-quoted argument treats its content literally.
+func unquoteArgument(argument []byte) (content string, ok bool) {
+	if len(argument) == 0 {
+		return "", false
+	}
 
-	for index := 2; index < len(parts); index++ {
-		if !bytes.HasPrefix(parts[index], ifPrefix) {
+	quote := argument[0]
+	if quote != '"' && quote != '\'' {
+		// bare, unquoted argument: a plain YAML scalar can't carry a trailing
+		// condition (that would be a second value on the same line), so the
+		// whole argument is the path.
+		return string(argument), true
+	}
+
+	if len(argument) < 2 {
+		return "", false
+	}
+
+	if quote == '\'' {
+		if argument[len(argument)-1] != '\'' {
+			return "", false
+		}
+
+		return string(argument[1 : len(argument)-1]), true
+	}
+
+	var builder strings.Builder
+
+	for idx := 1; idx < len(argument)-1; idx++ {
+		if argument[idx] == '\\' && idx+1 < len(argument)-1 && argument[idx+1] == '"' {
+			builder.WriteByte('"')
+			idx++
+
 			continue
 		}
 
-		raw := string(bytes.Join(parts[index:], []byte(" ")))
-		raw = strings.TrimPrefix(raw, "if=")
-		raw = strings.ReplaceAll(raw, `\"`, `"`)
-		return parts[:index], trimQuotes(raw), true
+		builder.WriteByte(argument[idx])
 	}
 
-	return parts, "", false
+	if argument[len(argument)-1] != '"' {
+		return "", false
+	}
+
+	return builder.String(), true
+}
+
+// splitIncludeCondition splits an unquoted include argument into its path and an optional
+// trailing `if=<condition>` marker, e.g. `path.yaml if=hasCommand "kubectl"`.
+func splitIncludeCondition(content string) (path, condition string, ok bool) {
+	marker := " if="
+
+	before, after, ok := strings.Cut(content, marker)
+	if !ok {
+		return content, "", false
+	}
+
+	return before, after, true
 }
 
 // skippedIncludeLine turns a skipped map include into a YAML null value and
