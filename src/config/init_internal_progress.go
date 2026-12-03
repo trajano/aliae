@@ -37,10 +37,7 @@ func BeginInitInternalProgress(configPath string) {
 	}
 
 	start := clampPercentage(int(math.Floor(progress.StartPercentage)))
-	end := clampPercentage(int(math.Floor(progress.StartPercentage + progress.Internal)))
-	if end < start {
-		end = start
-	}
+	end := max(start, clampPercentage(int(math.Floor(progress.StartPercentage+progress.Internal))))
 
 	reporter := &initInternalProgressReporter{
 		enabled: true,
@@ -126,10 +123,7 @@ func (r *initInternalProgressReporter) advance(delta int) {
 		return
 	}
 
-	next := r.current + delta
-	if next > r.end {
-		next = r.end
-	}
+	next := min(r.current+delta, r.end)
 
 	r.current = next
 	r.emit(next)
