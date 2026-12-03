@@ -35,12 +35,16 @@ func configCachePath(configPath string) string {
 }
 
 func cacheContextKey() string {
+	key := "shell=;os=;wsl=false"
 	current := context.GetCurrent()
-	if current == nil {
-		return "shell=;os=;wsl=false"
+	if current != nil {
+		key = fmt.Sprintf("shell=%s;os=%s;wsl=%t", current.Shell, current.OS, current.WSL)
 	}
 
-	return fmt.Sprintf("shell=%s;os=%s;wsl=%t", current.Shell, current.OS, current.WSL)
+	if legacyIncludesDisabled {
+		key += ";legacy-includes=false"
+	}
+	return key
 }
 
 func configSchemaHash() string {

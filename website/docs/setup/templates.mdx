@@ -17,6 +17,9 @@ env:
 Some fields have [text/template][go-text-template] abilities, allowing to reuse the same
 configuration across multiple environments resulting in environment specific values.
 
+In local config files, a folded value written with `>` preserves the final line break.
+Use `>-` to fold the lines and remove the final line break from the resulting value.
+
 Out of the box you get the following functionality:
 
 ### Variables

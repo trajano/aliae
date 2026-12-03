@@ -11,7 +11,9 @@ import (
 
 	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
+	"github.com/goccy/go-yaml/lexer"
 	"github.com/goccy/go-yaml/parser"
+	"github.com/goccy/go-yaml/token"
 	"github.com/jandedobbeleer/aliae/src/shell"
 )
 
@@ -63,6 +65,10 @@ func includeUnmarshaler(b []byte) ([]byte, error) {
 }
 
 func expandIncludes(b []byte, inputs *[]string) ([]byte, error) {
+	if legacyIncludesDisabled {
+		return b, rejectLegacyIncludes(b)
+	}
+
 	newline := []byte("\n")
 
 	s := bytes.Split(b, newline)
@@ -150,6 +156,30 @@ func expandIncludes(b []byte, inputs *[]string) ([]byte, error) {
 	}
 
 	return expandIncludes(data, inputs)
+}
+
+var legacyIncludesDisabled bool
+
+func SetLegacyIncludesDisabled(disabled bool) {
+	legacyIncludesDisabled = disabled
+}
+
+func LegacyIncludesDisabled() bool {
+	return legacyIncludesDisabled
+}
+
+func rejectLegacyIncludes(data []byte) error {
+	if !bytes.Contains(data, []byte("!include")) {
+		return nil
+	}
+
+	for _, item := range lexer.Tokenize(string(data)) {
+		if item.Type == token.TagType && (item.Value == "!include" || item.Value == "!include_dir") {
+			return fmt.Errorf("%s is disabled by --no-legacy-includes (%s:%d)", item.Value, configPathCache, item.Position.Line)
+		}
+	}
+
+	return nil
 }
 
 // unquoteArgument strips one matching pair of outer quotes from an include directive's

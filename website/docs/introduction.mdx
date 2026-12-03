@@ -35,7 +35,8 @@ This fork includes upstream `main` through
 - **Configuration and diagnostics.** The fork recommends `extends` for composing shared
   configuration files and supports `if` on `extends` entries. It provides `aliae validate`,
   `aliae get config`, `aliae get variables` with a shell detection trace, and
-  `aliae get benchmark`. It also supports path-valued environment variables with directory fallback.
+  `aliae get benchmark`. Use `--no-legacy-includes` to disable `!include` and `!include_dir`.
+  The fork also supports path-valued environment variables with directory fallback.
 - **Startup and scripts.** The fork caches resolved configuration and rendered init output.
   It supports a filesystem stat timeout, weighted OSC progress with a root-only internal phase,
   inline Python and Perl for aliases and scripts, and stateful scripts that run once or on an

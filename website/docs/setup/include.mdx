@@ -102,7 +102,8 @@ condition contains double quotes. The condition uses the same
 aliae skips the include without reading the target file or directory.
 
 The first ` if=` separates the path from the condition, even when that text
-appears in a quoted filename.
+appears in a quoted file or directory name. For full aliae configs, use an
+[`extends` entry with `if`](#conditional-extends) to keep the name intact.
 
 ```yaml title=".aliae.yaml"
 env: !include '{{ .Home }}/.aliae/kubernetes-env.yaml if=hasCommand "kubectl"'
@@ -110,6 +111,18 @@ alias:
   - !include '{{ .Home }}/.aliae/kubernetes.yaml if=hasCommand "kubectl"'
   - name: g
     value: git
+```
+
+## Disabling legacy includes
+
+aliae processes `!include` and `!include_dir` by default. Pass
+`--no-legacy-includes` to bypass that preprocessing and reject either tag in
+the root config or any file loaded with `extends`. Ordinary YAML and
+[`extends`](#extends) still work.
+
+```bash
+aliae init bash --no-legacy-includes
+aliae validate --no-legacy-includes --config ~/.aliae.yaml
 ```
 
 ## Extends
@@ -137,7 +150,7 @@ alias:
 extends:
   - path: ./somepath.yml
     failOnMissing: true # default: true
-    if: 'eq .Shell "bash"' # default: load (when omitted)
+    if: 'eq .Shell "bash"'
 
   - dir: ./somepath/
     recursive: false # default: false
@@ -145,6 +158,23 @@ extends:
 
   - path: ./somepath-2.yml
 ```
+
+### Conditional extends
+
+Use an `extends` entry with `if` when a full aliae config needs to be applied
+conditionally. The `path` or `dir` and the condition are separate YAML fields,
+so a literal ` if=` in the name stays part of the path. This works around the
+filename and directory-name ambiguity in `!include` and `!include_dir`.
+
+```yaml title=".aliae.yaml"
+extends:
+  - path: './my tools if=.yml'
+    if: 'eq .Shell "bash"'
+```
+
+aliae still reads the extended file. The condition controls whether its
+inherited entries apply, and both conditions must be true if an entry already
+has its own `if`.
 
 ### Merge behavior
 
@@ -159,7 +189,6 @@ extends:
 - `dir` entries are processed in alphabetical order and the ordering is case-sensitive.
 - `recursive: true` scans subdirectories.
 - `failOnMissing: false` skips missing files or directories for that entry.
-- `if` can be added to an `extends` entry; when it evaluates to false, that entry is skipped.
 - Cycles in `extends` are rejected.
 - Extends nesting depth is limited to `10` levels.
 

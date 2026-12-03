@@ -10,7 +10,11 @@ import (
 
 func Init(configPath, sh string, printOutput bool) string {
 	if shell.IsPowerShell(sh) && !printOutput {
-		return fmt.Sprintf("(@(& aliae init %s --config=%s --print) -join \"`n\") | Invoke-Expression", sh, configPath)
+		includeOption := ""
+		if cfg.LegacyIncludesDisabled() {
+			includeOption = " --no-legacy-includes"
+		}
+		return fmt.Sprintf("(@(& aliae init %s --config=%s --print%s) -join \"`n\") | Invoke-Expression", sh, configPath, includeOption)
 	}
 
 	cfg.BeginInitInternalProgress(configPath)
