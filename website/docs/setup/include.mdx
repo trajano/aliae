@@ -95,15 +95,19 @@ alias:
 
 ## Conditional include
 
-Both `!include` and `!include_dir` accept an optional trailing `if="..."`
-condition. The condition uses the same [template expression][if] syntax as an
-`if` field. When it evaluates to false, aliae skips the include without reading
-the target file or directory.
+Both `!include` and `!include_dir` accept an optional `if=<condition>` inside
+the same quotes as the path. Use single quotes around the argument if the
+condition contains double quotes. The condition uses the same
+[template expression][if] syntax as an `if` field. When it evaluates to false,
+aliae skips the include without reading the target file or directory.
+
+The first ` if=` separates the path from the condition, even when that text
+appears in a quoted filename.
 
 ```yaml title=".aliae.yaml"
-env: !include "{{ .Home }}/.aliae/kubernetes-env.yaml" if="hasCommand \"kubectl\""
+env: !include '{{ .Home }}/.aliae/kubernetes-env.yaml if=hasCommand "kubectl"'
 alias:
-  - !include "{{ .Home }}/.aliae/kubernetes.yaml" if="hasCommand \"kubectl\""
+  - !include '{{ .Home }}/.aliae/kubernetes.yaml if=hasCommand "kubectl"'
   - name: g
     value: git
 ```

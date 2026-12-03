@@ -37,11 +37,9 @@ This fork includes upstream `main` through
   Upstream defaults it to false and checks stdout when enabled. The fork checks whether PATH
   and CDPATH entries exist when `ifExists: true` is set. Upstream checks by default.
 - **Configuration and diagnostics.** The fork recommends `extends` for composing shared
-  configuration files and supports conditional entries. It provides `aliae validate`,
+  configuration files and supports `if` on `extends` entries. It provides `aliae validate`,
   `aliae get config`, `aliae get variables` with a shell detection trace, and
   `aliae get benchmark`. It also supports path-valued environment variables with directory fallback.
-  For legacy include conditions, the fork puts a trailing `if="..."` after the path.
-  Upstream puts `if=...` inside the quoted argument.
 - **Startup and scripts.** The fork caches resolved configuration and rendered init output.
   It supports a filesystem stat timeout, weighted OSC progress with a root-only internal phase,
   inline Python and Perl for aliases and scripts, and stateful scripts that run once or on an
