@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,9 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/goccy/go-yaml"
 	contextpkg "github.com/jandedobbeleer/aliae/src/context"
 	"github.com/jandedobbeleer/aliae/src/shell"
+	yamlv3 "go.yaml.in/yaml/v3"
 )
 
 const maxExtendsDepth = 10
@@ -25,16 +24,16 @@ type Extend struct {
 	Recursive     bool     `yaml:"recursive"`
 }
 
-func (e *Extend) UnmarshalYAML(data []byte) error {
+func (e *Extend) UnmarshalYAML(decode func(any) error) error {
 	var path string
-	if err := yaml.Unmarshal(data, &path); err == nil {
+	if err := decode(&path); err == nil {
 		e.Path = path
 		return nil
 	}
 
 	type rawExtend Extend
 	var raw rawExtend
-	if err := yaml.Unmarshal(data, &raw); err != nil {
+	if err := decode(&raw); err != nil {
 		return err
 	}
 
@@ -156,12 +155,7 @@ func loadLocalConfigRecursive(configPath string, stack []string, depth int) (*Al
 func decodeAliae(data []byte) (*Aliae, error) {
 	var aliae Aliae
 
-	decoder := yaml.NewDecoder(
-		bytes.NewBuffer(data),
-		yaml.CustomUnmarshaler(templateUmarshaler),
-		yaml.CustomUnmarshaler(progressUnmarshaler),
-	)
-	if err := decoder.Decode(&aliae); err != nil {
+	if err := yamlv3.Unmarshal(data, &aliae); err != nil {
 		return nil, fmt.Errorf("failed to parse config file: %s", err)
 	}
 
@@ -177,7 +171,7 @@ func parseExtends(data []byte) ([]Extend, error) {
 		Extends []Extend `yaml:"extends"`
 	}
 
-	if err := yaml.Unmarshal(data, &doc); err != nil {
+	if err := yamlv3.Unmarshal(data, &doc); err != nil {
 		return nil, fmt.Errorf("failed to parse extends block: %s", err)
 	}
 

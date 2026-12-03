@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 
+	cfg "github.com/jandedobbeleer/aliae/src/config"
 	"github.com/spf13/cobra"
 )
 
@@ -62,7 +63,12 @@ func Execute(version string) {
 }
 
 func registerRootFlags(root *cobra.Command) {
+	var noLegacyIncludes bool
 	root.PersistentFlags().StringVarP(&config, "config", "c", "", "config file path")
+	root.PersistentFlags().BoolVar(&noLegacyIncludes, "no-legacy-includes", false, "reject legacy !include and !include_dir tags")
+	root.PersistentPreRun = func(_ *cobra.Command, _ []string) {
+		cfg.SetLegacyIncludesDisabled(noLegacyIncludes)
+	}
 	root.Flags().BoolVar(&displayVersion, "version", false, "version")
 }
 

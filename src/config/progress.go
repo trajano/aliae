@@ -21,8 +21,18 @@ type ProgressEndPercentage struct {
 	Value float64
 }
 
-func (p *Progress) UnmarshalYAML(data []byte) error {
-	return progressUnmarshaler(p, data)
+func (p *Progress) UnmarshalYAML(decode func(any) error) error {
+	var raw any
+	if err := decode(&raw); err != nil {
+		return err
+	}
+
+	parsed, err := parseProgressAny(raw)
+	if err != nil {
+		return err
+	}
+	*p = parsed
+	return nil
 }
 
 func (p Progress) MarshalYAML() (any, error) {
@@ -50,17 +60,7 @@ func (p ProgressEndPercentage) MarshalYAML() (any, error) {
 }
 
 func progressUnmarshaler(progress *Progress, data []byte) error {
-	var raw any
-	if err := yaml.NewDecoder(bytes.NewBuffer(data)).Decode(&raw); err != nil {
-		return err
-	}
-
-	parsed, err := parseProgressAny(raw)
-	if err != nil {
-		return err
-	}
-	*progress = parsed
-	return nil
+	return progress.UnmarshalYAML(yaml.NewDecoder(bytes.NewReader(data)).Decode)
 }
 
 func hydrateProgressFromYAML(aliae *Aliae, data []byte) error {

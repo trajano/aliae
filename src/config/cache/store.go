@@ -15,7 +15,7 @@ import (
 	aliaeState "github.com/jandedobbeleer/aliae/src/state"
 )
 
-const Version = 3
+const Version = 4
 
 type Entry[T any] struct {
 	Value        T
