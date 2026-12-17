@@ -51,6 +51,25 @@ func TestInitTemplateConfigVariables(t *testing.T) {
 	assert.Equal(t, expected, script)
 }
 
+func TestInitGitConfigFileRefresh(t *testing.T) {
+	dir := t.TempDir()
+	configFile := filepath.Join(dir, "aliae.yaml")
+	gitFile := filepath.Join(dir, "gitconfig")
+	require.NoError(t, os.WriteFile(configFile, []byte(`cache: true
+git:
+  config: gitconfig
+  relativeTo: config
+alias:
+  - name: example
+    type: git
+    value: status
+`), 0o600))
+	require.NoError(t, os.WriteFile(gitFile, []byte("[alias]\n  example = log\n"), 0o600))
+	assert.Contains(t, Init(configFile, shell.BASH, true), "alias.example")
+	require.NoError(t, os.WriteFile(gitFile, []byte("[alias]\n  example = status\n"), 0o600))
+	assert.NotContains(t, Init(configFile, shell.BASH, true), "alias.example")
+}
+
 func TestInitInternalProgressSequence(t *testing.T) {
 	shell.ResetRenderOutput()
 	t.Cleanup(shell.ResetRenderOutput)

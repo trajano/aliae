@@ -44,6 +44,7 @@ func cacheContextKey() string {
 	if legacyIncludesDisabled {
 		key += ";legacy-includes=false"
 	}
+	key += ";home=" + contextHome()
 	return key
 }
 

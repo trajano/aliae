@@ -9,6 +9,14 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
+        "git": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "config": { "type": "string", "description": "Git configuration file to read directly." },
+                "relativeTo": { "type": "string", "enum": ["home", "config"], "default": "config" }
+            }
+        },
         "stat_timeout": {
             "type": "string",
             "description": "timeout for filesystem stat/existence checks (for example: 250ms, 1s). Defaults to 1s."

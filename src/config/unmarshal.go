@@ -18,6 +18,7 @@ import (
 )
 
 type Aliae struct {
+	Git         GitConfig     `yaml:"git"`
 	Cygpath     string        `yaml:"cygpath"`
 	Extends     []Extend      `yaml:"extends,omitempty"`
 	Aliae       shell.Aliae   `yaml:"alias"`
@@ -34,6 +35,11 @@ type Aliae struct {
 	progressWeightsPrepared   bool    `yaml:"-"`
 	progressTotalWeightCached float64 `yaml:"-"`
 	progressVarWeightCached   float64 `yaml:"-"`
+}
+
+type GitConfig struct {
+	Config     string `yaml:"config"`
+	RelativeTo string `yaml:"relativeTo"`
 }
 
 func aliaeUnmarshaler(a *Aliae, b []byte) error {
@@ -411,6 +417,23 @@ func resolveRelativePath(path, baseConfigPath string) (string, error) {
 	path = filepath.Join(configPathCacheDir, path)
 
 	return path, nil
+}
+
+// Resolve a path against the selected configuration base.
+func resolveBasedPath(value, relativeTo, configPath string) (string, error) {
+	if relativeTo != "" && relativeTo != "home" && relativeTo != "config" {
+		return "", fmt.Errorf("invalid relativeTo %q", relativeTo)
+	}
+	if filepath.IsAbs(value) {
+		return filepath.Clean(value), nil
+	}
+	switch relativeTo {
+	case "", "config":
+		return resolveRelativePath(value, configPath)
+	case "home":
+		return filepath.Join(contextHome(), value), nil
+	}
+	return "", fmt.Errorf("invalid relativeTo %q", relativeTo)
 }
 
 func isRemoteConfigPath(configPath string) bool {

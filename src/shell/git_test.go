@@ -1,10 +1,32 @@
 package shell
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestGitConfigFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "gitconfig")
+	require.NoError(t, os.WriteFile(file, []byte("[alias]\n  same = status\n  changed = log\n  quoted = \"status --short\"\n"), 0600))
+	require.NoError(t, ConfigureGitAliases(file))
+	t.Cleanup(func() { gitConfigCache = nil; gitError = false })
+
+	assert.Empty(t, (&Alias{Name: "same", Value: "status"}).git())
+	assert.Empty(t, (&Alias{Name: "quoted", Value: "status --short"}).git())
+	assert.Contains(t, (&Alias{Name: "changed", Value: "status"}).git(), "alias.changed")
+	assert.Contains(t, (&Alias{Name: "missing", Value: "status"}).git(), "alias.missing")
+}
+
+func TestGitConfigMissingFileAndFallback(t *testing.T) {
+	require.NoError(t, ConfigureGitAliases(filepath.Join(t.TempDir(), "missing")))
+	assert.Contains(t, (&Alias{Name: "missing", Value: "status"}).git(), "alias.missing")
+	require.NoError(t, ConfigureGitAliases(""))
+	assert.Nil(t, gitConfigCache)
+}
 
 func TestGit(t *testing.T) {
 	cases := []struct {

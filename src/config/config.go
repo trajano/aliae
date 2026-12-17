@@ -56,74 +56,90 @@ func loadConfig(configPath string, computeVars bool) (*Aliae, error) {
 	}
 
 	if strings.HasPrefix(configPathCache, "http://") || strings.HasPrefix(configPathCache, "https://") {
-		aliae, err := getRemoteConfig(configPathCache, computeVars)
+		return loadRemoteSettings(configPathCache, computeVars, rootCache, rootProgress)
+	}
+	return loadLocalSettings(configPathCache, computeVars, rootCache, rootProgress)
+}
+
+// Load and validate settings from a remote root configuration.
+func loadRemoteSettings(configPath string, computeVars, rootCache bool, rootProgress Progress) (*Aliae, error) {
+	aliae, err := getRemoteConfig(configPath, computeVars)
+	if err != nil {
+		return nil, err
+	}
+	if aliae.Git.Config != "" {
+		aliae.Git.Config, err = resolveBasedPath(aliae.Git.Config, aliae.Git.RelativeTo, configPath)
 		if err != nil {
 			return nil, err
 		}
-		applyCygpathDefaults(aliae)
-		if err := validateCygpathMode(aliae); err != nil {
-			return nil, err
-		}
-		setRuntimeCygpathMode(aliae)
-		if err := validateScriptStateRuntime(aliae); err != nil {
-			return nil, err
-		}
-
-		// progress.internal is root-only and must ignore included/extended sources.
-		aliae.Progress.Internal = rootProgress.Internal
-		aliae.Cache = rootCache
-		return aliae, nil
 	}
+	if err := prepareLoadedSettings(aliae, rootCache, rootProgress); err != nil {
+		return nil, err
+	}
+	return aliae, nil
+}
 
-	var (
-		aliae      *Aliae
-		inputFiles []string
-		err        error
-	)
+// Load local settings, reusing the merged configuration cache when possible.
+func loadLocalSettings(configPath string, computeVars, rootCache bool, rootProgress Progress) (*Aliae, error) {
+	aliae, err := readLocalSettings(configPath, computeVars, rootCache)
+	if err != nil {
+		return nil, err
+	}
+	if err := prepareLoadedSettings(aliae, rootCache, rootProgress); err != nil {
+		return nil, err
+	}
+	filesystem.SetStatTimeout(aliae.StatTimeout)
+	return aliae, nil
+}
 
+// Read cached local settings or load them from their configuration sources.
+func readLocalSettings(configPath string, computeVars, rootCache bool) (*Aliae, error) {
 	if rootCache {
-		cached, ok, cacheErr := loadConfigCache(configPathCache, computeVars)
+		cached, ok, cacheErr := loadConfigCache(configPath, computeVars)
 		if cacheErr == nil && ok {
-			aliae = cached
-			if computeVars {
-				if err := aliae.computeVars(nil); err != nil {
-					return nil, err
-				}
-			}
-			setLastLoadUsedCache(true)
-		}
-	}
-
-	if aliae == nil {
-		aliae, inputFiles, err = loadLocalConfigWithInputs(configPathCache)
-		if err != nil {
-			return nil, err
-		}
-		if computeVars {
-			if err := aliae.computeVars(nil); err != nil {
+			if err := computeLoadedVars(cached, computeVars); err != nil {
 				return nil, err
 			}
-		}
-		if rootCache {
-			_ = storeConfigCache(configPathCache, computeVars, inputFiles, aliae)
+			setLastLoadUsedCache(true)
+			return cached, nil
 		}
 	}
+	aliae, inputFiles, err := loadLocalConfigWithInputs(configPath)
+	if err != nil {
+		return nil, err
+	}
+	if err := computeLoadedVars(aliae, computeVars); err != nil {
+		return nil, err
+	}
+	if rootCache {
+		_ = storeConfigCache(configPath, computeVars, inputFiles, aliae)
+	}
+	return aliae, nil
+}
 
+// Compute loaded variables only when the caller requested them.
+func computeLoadedVars(aliae *Aliae, requested bool) error {
+	if requested {
+		return aliae.computeVars(nil)
+	}
+	return nil
+}
+
+// Validate common settings and retain root-only options.
+func prepareLoadedSettings(aliae *Aliae, rootCache bool, rootProgress Progress) error {
 	applyCygpathDefaults(aliae)
 	if err := validateCygpathMode(aliae); err != nil {
-		return nil, err
+		return err
 	}
 	setRuntimeCygpathMode(aliae)
 	if err := validateScriptStateRuntime(aliae); err != nil {
-		return nil, err
+		return err
 	}
 
 	// progress.internal is root-only and must ignore included/extended sources.
 	aliae.Progress.Internal = rootProgress.Internal
 	aliae.Cache = rootCache
-	filesystem.SetStatTimeout(aliae.StatTimeout)
-
-	return aliae, nil
+	return nil
 }
 
 func getRemoteConfig(configURL string, computeVars bool) (*Aliae, error) {

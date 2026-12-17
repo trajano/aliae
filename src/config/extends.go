@@ -50,47 +50,13 @@ func loadLocalConfigWithInputs(configPath string) (*Aliae, []string, error) {
 }
 
 func loadLocalConfigRecursive(configPath string, stack []string, depth int) (*Aliae, []string, error) {
-	if depth > maxExtendsDepth {
-		return nil, nil, fmt.Errorf("extends depth limit exceeded: max %d", maxExtendsDepth)
-	}
-
-	absPath, err := filepath.Abs(configPath)
+	absPath, err := validateLocalConfigPath(configPath, stack, depth)
 	if err != nil {
-		absPath = configPath
+		return nil, nil, err
 	}
 
-	absPath = filepath.Clean(absPath)
-	if slices.Contains(stack, absPath) {
-		return nil, nil, fmt.Errorf("extends cycle detected for %s", absPath)
-	}
-
-	if stat, statErr := os.Stat(absPath); os.IsNotExist(statErr) || (statErr == nil && stat.IsDir()) {
-		return nil, nil, fmt.Errorf("config file not found: %s", absPath)
-	}
-
-	previousConfigPath := configPathCache
-	configPathCache = absPath
-	defer func() {
-		configPathCache = previousConfigPath
-	}()
-
-	previousTemplatePath := ""
-	previousTemplateDir := ""
-	runtime := contextpkg.GetCurrent()
-	if runtime != nil {
-		previousTemplatePath = runtime.ConfigPath
-		previousTemplateDir = runtime.ConfigDir
-	}
-	setTemplateConfigContext(absPath)
-	defer func() {
-		runtime := contextpkg.GetCurrent()
-		if runtime == nil {
-			return
-		}
-
-		runtime.ConfigPath = previousTemplatePath
-		runtime.ConfigDir = previousTemplateDir
-	}()
+	restoreContext := enterConfigContext(absPath)
+	defer restoreContext()
 
 	data, err := os.ReadFile(absPath)
 	if err != nil {
@@ -121,35 +87,86 @@ func loadLocalConfigRecursive(configPath string, stack []string, depth int) (*Al
 	nextStack := make([]string, len(stack)+1)
 	copy(nextStack, stack)
 	nextStack[len(stack)] = absPath
-	for _, item := range extends {
-		paths, pathErr := resolveExtendsPaths(item, absPath)
-		if pathErr != nil {
-			return nil, nil, pathErr
+	parentInputs, err := mergeExtendedConfigs(merged, extends, absPath, nextStack, depth)
+	if err != nil {
+		return nil, nil, err
+	}
+	inputs = append(inputs, parentInputs...)
+
+	currentConfig, err := decodeAliae(includedData)
+	if err != nil {
+		return nil, nil, err
+	}
+	if currentConfig.Git.Config != "" {
+		currentConfig.Git.Config, err = resolveBasedPath(currentConfig.Git.Config, currentConfig.Git.RelativeTo, absPath)
+		if err != nil {
+			return nil, nil, err
 		}
+	}
 
+	merged.merge(currentConfig)
+
+	return merged, inputs, nil
+}
+
+// Check recursion limits and normalize a local configuration path.
+func validateLocalConfigPath(configPath string, stack []string, depth int) (string, error) {
+	if depth > maxExtendsDepth {
+		return "", fmt.Errorf("extends depth limit exceeded: max %d", maxExtendsDepth)
+	}
+	absPath, err := filepath.Abs(configPath)
+	if err != nil {
+		absPath = configPath
+	}
+	absPath = filepath.Clean(absPath)
+	if slices.Contains(stack, absPath) {
+		return "", fmt.Errorf("extends cycle detected for %s", absPath)
+	}
+	if stat, statErr := os.Stat(absPath); os.IsNotExist(statErr) || (statErr == nil && stat.IsDir()) {
+		return "", fmt.Errorf("config file not found: %s", absPath)
+	}
+	return absPath, nil
+}
+
+// Set the config context for one recursive load and restore it afterward.
+func enterConfigContext(configPath string) func() {
+	previousConfigPath := configPathCache
+	configPathCache = configPath
+	runtime := contextpkg.GetCurrent()
+	previousTemplatePath, previousTemplateDir := "", ""
+	if runtime != nil {
+		previousTemplatePath, previousTemplateDir = runtime.ConfigPath, runtime.ConfigDir
+	}
+	setTemplateConfigContext(configPath)
+	return func() {
+		configPathCache = previousConfigPath
+		if runtime := contextpkg.GetCurrent(); runtime != nil {
+			runtime.ConfigPath, runtime.ConfigDir = previousTemplatePath, previousTemplateDir
+		}
+	}
+}
+
+// Load extended configurations in declaration order and merge their inputs.
+func mergeExtendedConfigs(merged *Aliae, extends []Extend, configPath string, stack []string, depth int) ([]string, error) {
+	var inputs []string
+	for _, item := range extends {
+		paths, err := resolveExtendsPaths(item, configPath)
+		if err != nil {
+			return nil, err
+		}
 		for _, path := range paths {
-			parent, parentInputs, loadErr := loadLocalConfigRecursive(path, nextStack, depth+1)
-			if loadErr != nil {
-				return nil, nil, loadErr
+			parent, parentInputs, err := loadLocalConfigRecursive(path, stack, depth+1)
+			if err != nil {
+				return nil, err
 			}
-			parent = applyExtendsCondition(parent, item.If)
-
-			merged.merge(parent)
+			merged.merge(applyExtendsCondition(parent, item.If))
 			inputs = append(inputs, parentInputs...)
 			if depth == 1 {
 				MarkInitInternalProgressLinkedConfigLoaded()
 			}
 		}
 	}
-
-	currentConfig, err := decodeAliae(includedData)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	merged.merge(currentConfig)
-
-	return merged, inputs, nil
+	return inputs, nil
 }
 
 func decodeAliae(data []byte) (*Aliae, error) {
@@ -282,6 +299,9 @@ func readExtendsDir(dir string, recursive bool) ([]string, error) {
 func (a *Aliae) merge(other *Aliae) {
 	if other == nil {
 		return
+	}
+	if other.Git.Config != "" {
+		a.Git = other.Git
 	}
 
 	a.Aliae = append(a.Aliae, other.Aliae...)

@@ -31,6 +31,19 @@ func TestResolveConfigPath(t *testing.T) {
 	}
 }
 
+func TestResolveBasedPath(t *testing.T) {
+	t.Setenv("HOME", filepath.Join("home", "user"))
+	configPath := filepath.Join("project", "aliae.yaml")
+	got, err := resolveBasedPath("gitconfig", "home", configPath)
+	assert.NoError(t, err)
+	assert.Equal(t, filepath.Join("home", "user", "gitconfig"), got)
+	got, err = resolveBasedPath("gitconfig", "config", configPath)
+	assert.NoError(t, err)
+	assert.Equal(t, filepath.Join("project", "gitconfig"), got)
+	_, err = resolveBasedPath("gitconfig", "unknown", configPath)
+	assert.Error(t, err)
+}
+
 func TestLoadConfig(t *testing.T) {
 	tests := []struct {
 		expected    *Aliae

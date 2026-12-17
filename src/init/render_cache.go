@@ -57,6 +57,11 @@ func prepareRenderCache(configPath, sh string, aliae *cfg.Aliae) *renderCacheSta
 	if aliae == nil {
 		return nil
 	}
+	for _, alias := range aliae.Aliae {
+		if alias.Type == shell.Git {
+			return nil
+		}
+	}
 	if !isStateCacheEligible(aliae, time.Now()) {
 		return nil
 	}
