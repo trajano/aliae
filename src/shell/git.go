@@ -43,8 +43,38 @@ func ConfigureGitAliases(configPath string) error {
 
 var (
 	gitError       bool
-	gitConfigCache map[string]string
+	gitConfigCache GitAliases
 )
+
+// GitAliases contains the effective Git alias definitions, keyed by alias name.
+type GitAliases map[string]string
+
+// Matches reports whether Git already has the requested definition.
+func (aliases GitAliases) Matches(name, value string) bool {
+	configured, exists := aliases[strings.ToLower(name)]
+	return exists && configured == value
+}
+
+// ReadGitAliases reads effective aliases using the supplied process context.
+func ReadGitAliases(ctx context_.Context, executable, directory string, environment []string) (GitAliases, error) {
+	cmd := exec.CommandContext(ctx, executable, "config", "--null", "--get-regexp", "^alias\\.")
+	cmd.Dir, cmd.Env = directory, environment
+	output, err := cmd.Output()
+	if err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 1 || len(exit.Stderr) != 0 {
+			return nil, err
+		}
+	}
+	aliases := make(GitAliases)
+	for _, record := range strings.Split(string(output), "\x00") {
+		key, value, ok := strings.Cut(record, "\n")
+		if ok && strings.HasPrefix(key, "alias.") {
+			aliases[strings.ToLower(key[6:])] = value
+		}
+	}
+	return aliases, nil
+}
 
 func (a *Alias) git() string {
 	if a.Ignore() {
@@ -62,7 +92,7 @@ func (a *Alias) git() string {
 	}
 
 	// in case we already have this alias, we do not add it again
-	if match, OK := gitConfigCache[strings.ToLower(a.Name)]; OK && match == string(a.Value) {
+	if gitConfigCache.Matches(a.Name, string(a.Value)) {
 		return ""
 	}
 
@@ -81,41 +111,10 @@ func (a *Alias) makeGitAliae() error {
 		return nil
 	}
 
-	config, err := a.getGitAliasOutput()
+	path, err := exec.LookPath("git")
 	if err != nil {
 		return err
 	}
-
-	a.parsegitConfig(config)
-
-	return nil
-}
-
-func (a *Alias) getGitAliasOutput() (string, error) {
-	path, err := exec.LookPath("git")
-	if err != nil {
-		return "", err
-	}
-	cmd := exec.CommandContext(context_.Background(), path, "config", "--get-regexp", "^alias\\.")
-	// when no aliae have been set, it causes git to panic
-	raw, _ := cmd.Output()
-	return string(raw), nil
-}
-
-func (a *Alias) parsegitConfig(config string) {
-	gitConfigCache = make(map[string]string)
-
-	for line := range strings.SplitSeq(config, "\n") {
-		if len(line) == 0 {
-			continue
-		}
-
-		parts := strings.SplitN(line, " ", 2)
-
-		if len(parts) != 2 || !strings.HasPrefix(parts[0], "alias.") {
-			continue
-		}
-
-		gitConfigCache[parts[0][6:]] = parts[1]
-	}
+	gitConfigCache, err = ReadGitAliases(context_.Background(), path, "", nil)
+	return err
 }
