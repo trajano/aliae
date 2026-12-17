@@ -2,10 +2,44 @@ package shell
 
 import (
 	context_ "context"
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/go-git/gcfg"
 )
+
+// Configure Git alias discovery for this init run.
+func ConfigureGitAliases(configPath string) error {
+	gitError = false
+	gitConfigCache = nil
+	if configPath == "" {
+		return nil
+	}
+	file, err := os.Open(configPath)
+	if errors.Is(err, os.ErrNotExist) {
+		gitConfigCache = make(map[string]string)
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("open git config: %w", err)
+	}
+	defer file.Close()
+	aliases := make(map[string]string)
+	err = gcfg.ReadWithCallback(file, func(section, subsection, key, value string, _ bool) error {
+		if strings.EqualFold(section, "alias") && subsection == "" && key != "" {
+			aliases[strings.ToLower(key)] = value
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("parse git config: %w", err)
+	}
+	gitConfigCache = aliases
+	return nil
+}
 
 var (
 	gitError       bool
@@ -28,7 +62,7 @@ func (a *Alias) git() string {
 	}
 
 	// in case we already have this alias, we do not add it again
-	if match, OK := gitConfigCache[a.Name]; OK && match == string(a.Value) {
+	if match, OK := gitConfigCache[strings.ToLower(a.Name)]; OK && match == string(a.Value) {
 		return ""
 	}
 

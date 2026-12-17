@@ -42,7 +42,10 @@ func runWithObserver(configPath, sh string, observer Observer, options runOption
 		} else {
 			aliae, err = cfg.LoadConfigWithoutVars(configPath)
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return shell.ConfigureGitAliases(aliae.Git.Config)
 	}); err != nil {
 		return "", err
 	}
@@ -63,16 +66,8 @@ func runWithObserver(configPath, sh string, observer Observer, options runOption
 		}
 	}
 
-	if options.primeState {
-		stateChecks := aliae.Scripts.PrimeState(time.Now())
-		cfg.MarkInitInternalProgressStateChecksComplete(stateChecks)
-	} else {
-		if err := runPhase(observer, PhaseStatePrime, func() error {
-			_ = aliae.Scripts.PrimeState(time.Now())
-			return nil
-		}); err != nil {
-			return "", err
-		}
+	if err := primeScriptState(aliae, observer, options.primeState); err != nil {
+		return "", err
 	}
 
 	emitVisits(aliae, observer)
@@ -110,15 +105,31 @@ func runWithObserver(configPath, sh string, observer Observer, options runOption
 	}); err != nil {
 		return "", err
 	}
-	if options.computeVars {
-		cfg.MarkInitInternalProgressOutputFormulated()
-		cfg.MarkInitInternalProgressReadyToOutput()
-	}
-	if options.computeVars {
-		renderCache.store(result)
-	}
+	finishRender(result, renderCache, options.computeVars)
 
 	return result, nil
+}
+
+// Mark completed output and store it when caching is enabled.
+func finishRender(result string, renderCache *renderCacheState, computeVars bool) {
+	if computeVars {
+		cfg.MarkInitInternalProgressOutputFormulated()
+		cfg.MarkInitInternalProgressReadyToOutput()
+		renderCache.store(result)
+	}
+}
+
+// Prime script state and notify the appropriate progress observer.
+func primeScriptState(aliae *cfg.Aliae, observer Observer, direct bool) error {
+	if direct {
+		stateChecks := aliae.Scripts.PrimeState(time.Now())
+		cfg.MarkInitInternalProgressStateChecksComplete(stateChecks)
+		return nil
+	}
+	return runPhase(observer, PhaseStatePrime, func() error {
+		_ = aliae.Scripts.PrimeState(time.Now())
+		return nil
+	})
 }
 
 func runRenderPhases(aliae *cfg.Aliae, observer Observer) error {

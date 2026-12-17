@@ -85,7 +85,24 @@ alias:
     type: git
 ```
 
-`git` aliases are written with `git config --global`, not as shell alias syntax. Most shells emit:
+`git` aliases are written with `git config --global`, not as shell alias syntax.
+
+By default, aliae starts Git once to read the effective configuration. To avoid starting Git, choose a file to read directly:
+
+```yaml
+git:
+  config: .gitconfig
+  relativeTo: home
+```
+
+`relativeTo: home` uses the home directory. `relativeTo: config` (the default) uses
+the directory of the aliae configuration file declaring the setting. Absolute paths
+do not use a base. Direct reading checks only the selected file; it does not follow
+Git includes or consult other Git configuration files. A missing file is treated as
+empty. If the alias already has the configured value, no command is emitted; a
+different value is updated.
+
+Most shells emit:
 
 ```sh
 git config --global alias.h 'log --oneline --graph --decorate --all'
