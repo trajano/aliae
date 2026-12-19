@@ -67,7 +67,7 @@ func ReadGitAliases(ctx context_.Context, executable, directory string, environm
 		}
 	}
 	aliases := make(GitAliases)
-	for _, record := range strings.Split(string(output), "\x00") {
+	for record := range strings.SplitSeq(string(output), "\x00") {
 		key, value, ok := strings.Cut(record, "\n")
 		if ok && strings.HasPrefix(key, "alias.") {
 			aliases[strings.ToLower(key[6:])] = value
