@@ -9,8 +9,8 @@ import (
 	"github.com/jandedobbeleer/aliae/src/context"
 )
 
-func loadConfigCache(configPath string, computeVars bool) (*Aliae, bool, error) {
-	cachePath := configCachePath(configPath)
+func loadConfigCache(configPath, cacheDirectory string, computeVars bool) (*Aliae, bool, error) {
+	cachePath := configCachePath(configPath, cacheDirectory)
 	cfg, ok, err := cfgcache.Load[Aliae](cachePath, configSchemaHash(), computeVars)
 	if err != nil {
 		return nil, ok, err
@@ -21,17 +21,20 @@ func loadConfigCache(configPath string, computeVars bool) (*Aliae, bool, error) 
 	return cfg, true, nil
 }
 
-func storeConfigCache(configPath string, computeVars bool, inputs []string, aliae *Aliae) error {
+func storeConfigCache(configPath, cacheDirectory string, computeVars bool, inputs []string, aliae *Aliae) error {
 	if aliae == nil {
 		return nil
 	}
 
-	cachePath := configCachePath(configPath)
+	cachePath := configCachePath(configPath, cacheDirectory)
 	return cfgcache.Store(cachePath, configSchemaHash(), computeVars, inputs, *aliae)
 }
 
-func configCachePath(configPath string) string {
-	return cfgcache.Path(configPath, cacheContextKey())
+func configCachePath(configPath, cacheDirectory string) string {
+	if cacheDirectory == "" {
+		return cfgcache.Path(configPath, cacheContextKey())
+	}
+	return cfgcache.PathIn(cacheDirectory, configPath, cacheContextKey())
 }
 
 func cacheContextKey() string {

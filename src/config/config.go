@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -37,14 +38,23 @@ var (
 )
 
 func LoadConfig(configPath string) (*Aliae, error) {
-	return loadConfig(configPath, true)
+	return loadConfig(configPath, "", true)
 }
 
 func LoadConfigWithoutVars(configPath string) (*Aliae, error) {
-	return loadConfig(configPath, false)
+	return loadConfig(configPath, "", false)
 }
 
-func loadConfig(configPath string, computeVars bool) (*Aliae, error) {
+// LoadConfigWithCacheDirectory loads configuration using an absolute directory
+// for its local config cache. Script state uses the usual Aliae state directory.
+func LoadConfigWithCacheDirectory(configPath, cacheDirectory string) (*Aliae, error) {
+	if !filepath.IsAbs(cacheDirectory) {
+		return nil, fmt.Errorf("config cache directory must be absolute: %q", cacheDirectory)
+	}
+	return loadConfig(configPath, cacheDirectory, true)
+}
+
+func loadConfig(configPath, cacheDirectory string, computeVars bool) (*Aliae, error) {
 	setLastLoadUsedCache(false)
 
 	configPathCache = resolveConfigPath(configPath)
@@ -58,7 +68,7 @@ func loadConfig(configPath string, computeVars bool) (*Aliae, error) {
 	if strings.HasPrefix(configPathCache, "http://") || strings.HasPrefix(configPathCache, "https://") {
 		return loadRemoteSettings(configPathCache, computeVars, rootCache, rootProgress)
 	}
-	return loadLocalSettings(configPathCache, computeVars, rootCache, rootProgress)
+	return loadLocalSettings(configPathCache, cacheDirectory, computeVars, rootCache, rootProgress)
 }
 
 // Load and validate settings from a remote root configuration.
@@ -80,8 +90,8 @@ func loadRemoteSettings(configPath string, computeVars, rootCache bool, rootProg
 }
 
 // Load local settings, reusing the merged configuration cache when possible.
-func loadLocalSettings(configPath string, computeVars, rootCache bool, rootProgress Progress) (*Aliae, error) {
-	aliae, err := readLocalSettings(configPath, computeVars, rootCache)
+func loadLocalSettings(configPath, cacheDirectory string, computeVars, rootCache bool, rootProgress Progress) (*Aliae, error) {
+	aliae, err := readLocalSettings(configPath, cacheDirectory, computeVars, rootCache)
 	if err != nil {
 		return nil, err
 	}
@@ -93,9 +103,9 @@ func loadLocalSettings(configPath string, computeVars, rootCache bool, rootProgr
 }
 
 // Read cached local settings or load them from their configuration sources.
-func readLocalSettings(configPath string, computeVars, rootCache bool) (*Aliae, error) {
+func readLocalSettings(configPath, cacheDirectory string, computeVars, rootCache bool) (*Aliae, error) {
 	if rootCache {
-		cached, ok, cacheErr := loadConfigCache(configPath, computeVars)
+		cached, ok, cacheErr := loadConfigCache(configPath, cacheDirectory, computeVars)
 		if cacheErr == nil && ok {
 			if err := computeLoadedVars(cached, computeVars); err != nil {
 				return nil, err
@@ -112,7 +122,7 @@ func readLocalSettings(configPath string, computeVars, rootCache bool) (*Aliae, 
 		return nil, err
 	}
 	if rootCache {
-		_ = storeConfigCache(configPath, computeVars, inputFiles, aliae)
+		_ = storeConfigCache(configPath, cacheDirectory, computeVars, inputFiles, aliae)
 	}
 	return aliae, nil
 }

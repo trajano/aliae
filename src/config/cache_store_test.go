@@ -10,9 +10,53 @@ import (
 	cfg "github.com/jandedobbeleer/aliae/src/config"
 	initpkg "github.com/jandedobbeleer/aliae/src/init"
 	"github.com/jandedobbeleer/aliae/src/shell"
+	"github.com/jandedobbeleer/aliae/src/state"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestLoadConfigWithCacheDirectory(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	t.Setenv("LOCALAPPDATA", root)
+	scriptState := state.Path("startup.state")
+	configPath := filepath.Join(root, "aliae.yaml")
+	cacheDirectory := filepath.Join(root, "jush", "aliae")
+	require.NoError(t, os.WriteFile(configPath, []byte("cache: true\nalias: [{name: demo, value: first}]\n"), 0o600))
+
+	first, err := cfg.LoadConfigWithCacheDirectory(configPath, cacheDirectory)
+	require.NoError(t, err)
+	assert.False(t, cfg.LastLoadUsedCache())
+	require.Len(t, first.Aliae, 1)
+	assert.Equal(t, "first", string(first.Aliae[0].Value))
+	files, err := filepath.Glob(filepath.Join(cacheDirectory, "config-cache-*.gob"))
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	assert.Equal(t, scriptState, state.Path("startup.state"))
+	assert.NoFileExists(t, filepath.Join(filepath.Dir(scriptState), filepath.Base(files[0])))
+
+	_, err = cfg.LoadConfigWithCacheDirectory(configPath, cacheDirectory)
+	require.NoError(t, err)
+	assert.True(t, cfg.LastLoadUsedCache())
+	_, err = cfg.LoadConfigWithCacheDirectory(configPath, filepath.Join(root, "another-caller"))
+	require.NoError(t, err)
+	assert.False(t, cfg.LastLoadUsedCache())
+
+	require.NoError(t, os.WriteFile(configPath, []byte("cache: true\nalias: [{name: demo, value: updated}]\n"), 0o600))
+	updated, err := cfg.LoadConfigWithCacheDirectory(configPath, cacheDirectory)
+	require.NoError(t, err)
+	assert.False(t, cfg.LastLoadUsedCache())
+	require.Len(t, updated.Aliae, 1)
+	assert.Equal(t, "updated", string(updated.Aliae[0].Value))
+
+	disabledDirectory := filepath.Join(root, "disabled")
+	require.NoError(t, os.WriteFile(configPath, []byte("cache: false\n"), 0o600))
+	_, err = cfg.LoadConfigWithCacheDirectory(configPath, disabledDirectory)
+	require.NoError(t, err)
+	assert.NoDirExists(t, disabledDirectory)
+	_, err = cfg.LoadConfigWithCacheDirectory(configPath, "relative")
+	assert.ErrorContains(t, err, "config cache directory must be absolute")
+}
 
 func TestLoadConfigCacheCreatesAndInvalidates(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())

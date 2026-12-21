@@ -38,6 +38,8 @@ This fork includes upstream `main` through
   `aliae get benchmark`. Use `--no-legacy-includes` to disable `!include` and `!include_dir`.
   The fork also supports path-valued environment variables with directory fallback.
 - **Startup and scripts.** The fork caches resolved configuration and rendered init output.
+  Go embedders can call `config.LoadConfigWithCacheDirectory` to place the resolved
+  configuration cache in an application-owned directory. Script state stays in Aliae's state directory.
   Git aliases can read a selected Git config file directly to avoid starting Git during init.
   It supports a filesystem stat timeout, weighted OSC progress with a root-only internal phase,
   inline Python and Perl for aliases and scripts, and stateful scripts that run once or on an

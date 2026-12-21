@@ -88,10 +88,15 @@ func Store[T any](cachePath, schemaHash string, computeVars bool, inputs []strin
 }
 
 func Path(configPath, contextKey string) string {
+	return PathIn(aliaeState.RootDir(), configPath, contextKey)
+}
+
+// PathIn returns the local config cache filename under directory.
+func PathIn(directory, configPath, contextKey string) string {
 	key := filepath.Clean(configPath) + "|" + contextKey
 	sum := sha256.Sum256([]byte(key))
 	fileName := fmt.Sprintf("config-cache-%s.gob", hex.EncodeToString(sum[:8]))
-	return aliaeState.Path(fileName)
+	return filepath.Join(directory, fileName)
 }
 
 func fingerprintSourceFiles(inputs []string) ([]SourceFile, error) {
