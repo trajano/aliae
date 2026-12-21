@@ -5,6 +5,9 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"time"
+
+	"github.com/jandedobbeleer/aliae/src/internal/commandcache"
 )
 
 // currentRuntime is process-global by design.
@@ -15,20 +18,35 @@ var currentRuntime atomic.Pointer[Runtime]
 var runtimeGOOS = runtime.GOOS
 
 type Runtime struct {
-	Path       *Path
-	CDPath     *Path
-	Env        map[string]string
-	Var        map[string]any
-	Shell      string
-	OS         string
-	Hostname   string
-	Home       string
-	Arch       string
-	ConfigPath string
-	ConfigDir  string
-	Cygpath    string
-	ShellLike  bool
-	WSL        bool
+	CommandLookupObserver func(time.Duration)
+	CommandCache          *commandcache.Cache
+	Path                  *Path
+	CDPath                *Path
+	Env                   map[string]string
+	Var                   map[string]any
+	Shell                 string
+	OS                    string
+	Hostname              string
+	Home                  string
+	Arch                  string
+	ConfigPath            string
+	ConfigDir             string
+	Cygpath               string
+	ShellLike             bool
+	WSL                   bool
+}
+
+// SetCommandLookupObserver observes each uncached PATH lookup on this runtime.
+func (current *Runtime) SetCommandLookupObserver(observer func(time.Duration)) {
+	current.CommandLookupObserver = observer
+}
+
+// UseCommandCache enables persistent hasCommand lookups for this runtime.
+// Call the returned function when configuration evaluation is done.
+func (current *Runtime) UseCommandCache(directory string) func() {
+	cache := commandcache.Open(directory)
+	current.CommandCache = cache
+	return cache.Close
 }
 
 func Init(shell string) {

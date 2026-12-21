@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"text/template"
+	"time"
 
 	"github.com/jandedobbeleer/aliae/src/context"
 	"github.com/jandedobbeleer/aliae/src/filesystem"
@@ -173,7 +174,12 @@ func hasCommand(command string) bool {
 		return cached
 	}
 
-	result := hasCommandNoCache(command)
+	var result bool
+	if current := currentTemplateRuntime(); current != nil && current.CommandCache != nil {
+		result = current.CommandCache.Lookup(command, lookPath)
+	} else {
+		result = hasCommandNoCache(command)
+	}
 
 	hasCommandCache[command] = result
 
@@ -181,8 +187,19 @@ func hasCommand(command string) bool {
 }
 
 func hasCommandNoCache(command string) bool {
-	_, err := exec.LookPath(command)
+	_, err := lookPath(command)
 	return err == nil
+}
+
+func lookPath(command string) (string, error) {
+	current := currentTemplateRuntime()
+	if current != nil && current.CommandLookupObserver != nil {
+		start := time.Now()
+		path, err := exec.LookPath(command)
+		current.CommandLookupObserver(time.Since(start))
+		return path, err
+	}
+	return exec.LookPath(command)
 }
 
 // wslPath converts a Windows path to its WSL equivalent via the wslpath binary.
