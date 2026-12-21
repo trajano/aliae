@@ -14,5 +14,5 @@ func InitRenderCacheDependency(configPath string) (resolvedPath, cachePath strin
 		return resolvedPath, "", false, nil
 	}
 
-	return resolvedPath, configCachePath(resolvedPath), true, nil
+	return resolvedPath, configCachePath(resolvedPath, ""), true, nil
 }
