@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,7 +83,15 @@ func (cached entry) valid(now time.Time) bool {
 		return false
 	}
 	info, err := os.Stat(cached.Path)
-	return err == nil && info.Mode().IsRegular() && (runtime.GOOS == "windows" || info.Mode()&0o111 != 0)
+	return err == nil && validExecutableMode(info.Mode())
+}
+
+func validExecutableMode(mode fs.FileMode) bool {
+	if runtime.GOOS == "windows" {
+		// LookPath accepts non-directory app execution aliases on Windows.
+		return !mode.IsDir()
+	}
+	return mode.IsRegular() && mode&0o111 != 0
 }
 
 // Close publishes a complete snapshot. Cache I/O failures leave lookups usable.
