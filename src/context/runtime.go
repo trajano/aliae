@@ -18,7 +18,7 @@ var currentRuntime atomic.Pointer[Runtime]
 var runtimeGOOS = runtime.GOOS
 
 type Runtime struct {
-	CommandLookupObserver func(time.Duration)
+	CommandLookupObserver func(command string, duration time.Duration)
 	CommandCache          *commandcache.Cache
 	Path                  *Path
 	CDPath                *Path
@@ -36,8 +36,8 @@ type Runtime struct {
 	WSL                   bool
 }
 
-// SetCommandLookupObserver observes each uncached PATH lookup on this runtime.
-func (current *Runtime) SetCommandLookupObserver(observer func(time.Duration)) {
+// SetCommandLookupObserver reports the command and duration of each uncached PATH lookup.
+func (current *Runtime) SetCommandLookupObserver(observer func(command string, duration time.Duration)) {
 	current.CommandLookupObserver = observer
 }
 

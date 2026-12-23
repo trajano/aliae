@@ -196,7 +196,7 @@ func lookPath(command string) (string, error) {
 	if current != nil && current.CommandLookupObserver != nil {
 		start := time.Now()
 		path, err := exec.LookPath(command)
-		current.CommandLookupObserver(time.Since(start))
+		current.CommandLookupObserver(command, time.Since(start))
 		return path, err
 	}
 	return exec.LookPath(command)
