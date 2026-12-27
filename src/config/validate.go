@@ -6,11 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/goccy/go-yaml"
 	cfgvalidate "github.com/jandedobbeleer/aliae/src/config/validate"
-	"github.com/xeipuuv/gojsonschema"
 )
 
 //go:embed schema.json
@@ -36,42 +34,27 @@ func ValidateConfig(configPath string) error {
 		return err
 	}
 
-	result, err := gojsonschema.Validate(
-		gojsonschema.NewBytesLoader(configSchema),
-		gojsonschema.NewGoLoader(buildSchemaDocument(aliae)),
-	)
-	if err != nil {
+	if err := cfgvalidate.ValidateDocument(configSchema, buildSchemaDocument(aliae), "", lineResolver.inner); err != nil {
 		return err
 	}
 
-	if result.Valid() {
-		if err := aliae.computeVars(lineResolver); err != nil {
-			return err
-		}
-
-		if err := validateIfExpressions(aliae, lineResolver); err != nil {
-			return err
-		}
-
-		if err := validateProgress(aliae, lineResolver); err != nil {
-			return err
-		}
-
-		if err := validateScriptWeights(aliae, lineResolver); err != nil {
-			return err
-		}
-
-		return validateScriptStates(aliae, lineResolver)
+	if err := aliae.computeVars(lineResolver); err != nil {
+		return err
 	}
 
-	validationErrors := make([]string, 0, len(result.Errors()))
-	for _, item := range result.Errors() {
-		fieldPath := normalizeSchemaPath(item.Field())
-		validationErrors = append(validationErrors, lineResolver.annotate(fieldPath, item.String()))
+	if err := validateIfExpressions(aliae, lineResolver); err != nil {
+		return err
 	}
-	slices.Sort(validationErrors)
 
-	return fmt.Errorf("config schema validation failed:\n- %s", strings.Join(validationErrors, "\n- "))
+	if err := validateProgress(aliae, lineResolver); err != nil {
+		return err
+	}
+
+	if err := validateScriptWeights(aliae, lineResolver); err != nil {
+		return err
+	}
+
+	return validateScriptStates(aliae, lineResolver)
 }
 
 func validateSchemaStrict(configPath string) error {
@@ -195,10 +178,6 @@ func renderResolvedYAML(aliae *Aliae) ([]byte, error) {
 	}
 
 	return data, nil
-}
-
-func normalizeSchemaPath(path string) string {
-	return cfgvalidate.NormalizeSchemaPath(path)
 }
 
 type yamlLineResolver struct {

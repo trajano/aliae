@@ -2,12 +2,12 @@ package validate
 
 import (
 	"fmt"
+	"iter"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/goccy/go-yaml"
-	"github.com/xeipuuv/gojsonschema"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
 
@@ -30,6 +30,13 @@ func NewLineResolver(data []byte) (*LineResolver, error) {
 }
 
 func (r *LineResolver) Annotate(path, message string) string {
+	if path == "" {
+		return r.annotate(slices.Values([]string(nil)), message)
+	}
+	return r.annotate(strings.SplitSeq(path, "."), message)
+}
+
+func (r *LineResolver) annotate(path iter.Seq[string], message string) string {
 	if r == nil {
 		return message
 	}
@@ -56,38 +63,38 @@ func ValidateSchemaBytes(schema, data []byte, source string) error {
 		return fmt.Errorf("failed to parse config file: %s", err)
 	}
 
-	result, err := gojsonschema.Validate(
-		gojsonschema.NewBytesLoader(schema),
-		gojsonschema.NewGoLoader(document),
-	)
+	lineResolver, err := NewLineResolver(data)
 	if err != nil {
-		return err
-	}
-
-	if result.Valid() {
-		return nil
-	}
-
-	lineResolver, lineErr := NewLineResolver(data)
-	if lineErr != nil {
 		lineResolver = nil
 	}
 
-	validationErrors := make([]string, 0, len(result.Errors()))
-	for _, item := range result.Errors() {
-		fieldPath := NormalizeSchemaPath(item.Field())
-		if lineResolver != nil {
-			validationErrors = append(validationErrors, lineResolver.Annotate(fieldPath, item.String()))
-			continue
-		}
-		validationErrors = append(validationErrors, item.String())
-	}
-	slices.Sort(validationErrors)
-
-	return fmt.Errorf("config schema validation failed (%s):\n- %s", source, strings.Join(validationErrors, "\n- "))
+	return ValidateDocument(schema, document, source, lineResolver)
 }
 
-func findYAMLNode(root *yamlv3.Node, path string) *yamlv3.Node {
+func ValidateDocument(schema []byte, document any, source string, resolver *LineResolver) error {
+	return validateDocument(jsonSchemaValidator{}, schema, document, source, resolver)
+}
+
+func validateDocument(validator schemaValidator, schema []byte, document any, source string, resolver *LineResolver) error {
+	issues, err := validator.Validate(schema, document)
+	if err != nil || len(issues) == 0 {
+		return err
+	}
+
+	messages := make([]string, 0, len(issues))
+	for _, issue := range issues {
+		messages = append(messages, resolver.annotate(slices.Values(issue.path), issue.message))
+	}
+	slices.Sort(messages)
+
+	header := "config schema validation failed"
+	if source != "" {
+		header += fmt.Sprintf(" (%s)", source)
+	}
+	return fmt.Errorf("%s:\n- %s", header, strings.Join(messages, "\n- "))
+}
+
+func findYAMLNode(root *yamlv3.Node, path iter.Seq[string]) *yamlv3.Node {
 	if root == nil {
 		return nil
 	}
@@ -97,11 +104,7 @@ func findYAMLNode(root *yamlv3.Node, path string) *yamlv3.Node {
 		current = current.Content[0]
 	}
 
-	if len(path) == 0 {
-		return current
-	}
-
-	for token := range strings.SplitSeq(path, ".") {
+	for token := range path {
 		if current == nil {
 			return nil
 		}
