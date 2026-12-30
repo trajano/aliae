@@ -20,6 +20,7 @@ var runtimeGOOS = runtime.GOOS
 type Runtime struct {
 	CommandLookupObserver func(command string, found bool, duration time.Duration)
 	CommandCache          *commandcache.Cache
+	CommandSearch         *commandcache.ColdLookup
 	Path                  *Path
 	CDPath                *Path
 	Env                   map[string]string
@@ -70,6 +71,7 @@ func NewRuntime(shell string) *Runtime {
 		Cygpath:   CygpathInternal,
 	}
 
+	current.CommandSearch = new(commandcache.ColdLookup)
 	current.Path = getPath()
 	current.CDPath = getCDPath()
 	return current

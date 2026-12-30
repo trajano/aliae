@@ -174,11 +174,20 @@ func hasCommand(command string) bool {
 		return cached
 	}
 
+	current := currentTemplateRuntime()
+	search := exec.LookPath
+	if current != nil && current.CommandSearch != nil {
+		search = current.CommandSearch.LookPath
+	}
+	observe := func(name string) (string, error) {
+		return observeCommandLookup(current, name, search)
+	}
 	var result bool
-	if current := currentTemplateRuntime(); current != nil && current.CommandCache != nil {
-		result = current.CommandCache.Lookup(command, lookPath)
+	if current != nil && current.CommandCache != nil {
+		result = current.CommandCache.Lookup(command, observe)
 	} else {
-		result = hasCommandNoCache(command)
+		_, err := observe(command)
+		result = err == nil
 	}
 
 	hasCommandCache[command] = result
@@ -187,19 +196,18 @@ func hasCommand(command string) bool {
 }
 
 func hasCommandNoCache(command string) bool {
-	_, err := lookPath(command)
+	_, err := observeCommandLookup(currentTemplateRuntime(), command, exec.LookPath)
 	return err == nil
 }
 
-func lookPath(command string) (string, error) {
-	current := currentTemplateRuntime()
+func observeCommandLookup(current *context.Runtime, command string, search func(string) (string, error)) (string, error) {
 	if current != nil && current.CommandLookupObserver != nil {
 		start := time.Now()
-		path, err := exec.LookPath(command)
+		path, err := search(command)
 		current.CommandLookupObserver(command, err == nil, time.Since(start))
 		return path, err
 	}
-	return exec.LookPath(command)
+	return search(command)
 }
 
 // wslPath converts a Windows path to its WSL equivalent via the wslpath binary.
