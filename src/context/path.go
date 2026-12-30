@@ -155,6 +155,12 @@ func cleanPathCacheKey(path string) string {
 	return fmt.Sprintf("%s|%s|%t|%s:%s:%s", current.OS, current.Shell, current.WSL, cygpathMode(), os.Getenv("MSYSTEM"), path)
 }
 
+// ResetCleanPathCache releases cached path normalization results after a run.
+// Callers must serialize it with calls to CleanPath.
+func ResetCleanPathCache() {
+	clearCleanPathCache()
+}
+
 func clearCleanPathCache() {
 	cleanPathCache = map[string]string{}
 }
