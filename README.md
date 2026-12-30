@@ -46,6 +46,8 @@ This fork includes upstream `main` through
   configuration cache in an application-owned directory. Script state stays in Aliae's state directory.
   Embedded runtimes can also persist `hasCommand` results with `UseCommandCache`.
   A cached executable is checked at its saved path, and a miss expires after 30 seconds.
+  On Windows, uncached lookups with an absolute PATH share a directory index for one configuration load.
+  Aliae verifies candidates using the standard lookup and keeps PATH and PATHEXT precedence.
   Git aliases can read a selected Git config file directly to avoid starting Git during init.
   It supports a filesystem stat timeout, weighted OSC progress with a root-only internal phase,
   inline Python and Perl for aliases and scripts, and stateful scripts that run once or on an
